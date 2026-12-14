@@ -28,7 +28,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '2.6.0',
+        version: EXT_VERSION || '0.1.0',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
