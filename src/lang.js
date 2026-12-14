@@ -215,7 +215,7 @@ const LANG_DATA = {
         msgFolderNotExist: '⚠️ 文件夹不存在或已被删除',
         msgSaveFailed: '⚠️ 保存失败，请检查存储空间是否充足',
 
-        // readme.html 翻译
+        // docs/readme.html 翻译
         readmeBackLink: '← 返回主应用',
         readmeTitle: '灵动导航 · 使用说明书',
         readmeSubtitle: 'LingDong Navigation · User Manual',
@@ -564,7 +564,7 @@ const LANG_DATA = {
         msgFolderNotExist: '⚠️ Folder does not exist or has been deleted',
         msgSaveFailed: '⚠️ Save failed, please check if storage space is sufficient',
 
-        // readme.html 翻译
+        // docs/readme.html 翻译
         readmeBackLink: '← Back to App',
         readmeTitle: 'LingDong Navigation · User Manual',
         readmeSubtitle: '灵动导航 · 使用说明书',

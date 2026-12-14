@@ -98,7 +98,7 @@
         openPage('index.html#settings');
     });
     document.getElementById('openReadme').addEventListener('click', function() {
-        openPage('readme.html');
+        openPage('docs/readme.html');
     });
 
     applyLang();

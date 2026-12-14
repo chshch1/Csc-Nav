@@ -2,7 +2,7 @@
 
 一个纯前端的 Chrome 新标签页书签导航扩展：卡片式展示网址、支持文件夹分类、拖拽排序、本地搜索、个性化外观与坚果云 WebDAV 备份。**没有后端、不联网收集数据**，所有内容都留在本机浏览器里。
 
-当前版本：**v2.4.0**（在原「灵动导航 2.3.0」基础上修复与完善）
+当前版本：**v2.4.1**（在原「灵动导航 2.3.0」基础上修复与完善）
 
 ---
 
@@ -91,23 +91,32 @@ base64 -w0 key.pem | gh secret set CRX_KEY -R chshch1/Csc-Nav
 ## 目录结构
 
 ```
-Csc-Nav/
-├── manifest.json          # MV3 清单：接管新标签页 + 工具栏弹窗
-├── index.html             # 新标签页主界面
-├── main.js                # 主逻辑（卡片、目录、搜索、设置、WebDAV、镜像）
-├── lang.js                # zh / en 语言包
-├── style.css              # 样式（含 Toast）
-├── popup.html / popup.js  # 工具栏弹窗
-├── readme.html            # 内置使用说明
-├── tools/pack_crx.sh      # 一键打包 crx + zip
-├── .github/workflows/     # CI：自动打包、打 tag 发 Release
-├── Sortable.min.js        # Sortable.js 1.15.0（MIT，第三方）
-├── all.min.css            # Font Awesome 6.4.0 样式
-├── webfonts/              # Font Awesome 字体（fa-solid / fa-brands）
-├── bg.jpg                 # 默认背景图
-├── 16x16.png / 48x48.png / 128x128.png  # 扩展图标
-└── _locales/              # 扩展名称与描述
+Csc-Nav/                    ← 加载扩展时选这个目录（manifest.json 在根）
+├── manifest.json           # MV3 清单：接管新标签页 + 工具栏弹窗（必须留在根）
+├── index.html              # 新标签页主界面（chrome_url_overrides 指向它，必须留在根）
+├── popup.html              # 工具栏弹窗
+├── src/                    # 项目自己的代码
+│   ├── main.js             # 主逻辑（卡片、目录、搜索、设置、WebDAV、镜像）
+│   ├── lang.js             # zh / en 语言包
+│   ├── popup.js            # 弹窗逻辑
+│   └── style.css           # 样式（含 Toast）
+├── docs/
+│   └── readme.html         # 内置使用说明（设置里「关于」打开）
+├── vendor/                 # 第三方依赖
+│   ├── Sortable.min.js     # Sortable.js 1.15.0（MIT）
+│   ├── all.min.css         # Font Awesome 6.4.0
+│   └── webfonts/           # Font Awesome 字体（fa-solid / fa-brands）
+├── assets/                 # 图片资源
+│   ├── bg.jpg              # 默认背景图
+│   └── icons/              # 扩展图标 16 / 48 / 128
+├── _locales/               # 扩展名称与描述
+├── tools/pack_crx.sh       # 一键打包 crx + zip
+├── .github/workflows/      # CI：自动打包、打 tag 发 Release
+├── README.md
+└── .gitignore
 ```
+
+> 为什么 `manifest.json`、`index.html` 不放进 `src/`：Chrome 要求清单在加载目录的根，且 `chrome_url_overrides.newtab`、`action.default_popup` 都按根目录的相对路径解析；把入口留在根、实现代码放 `src/`，既整洁又不用每次改清单路径。
 
 ## 第三方资源
 
@@ -116,6 +125,10 @@ Csc-Nav/
 - `bg.jpg`：默认背景图（可在设置里换成自己的图片或恢复默认）
 
 ## 更新日志
+
+### v2.4.1（2026-12-14）
+- 目录重构：源码进 `src/`，第三方库进 `vendor/`，图片进 `assets/`，说明页进 `docs/`；`manifest.json` 与两个入口 HTML 保留在根
+- 新增 `tools/pack_crx.sh` 与 GitHub Actions 自动打包/发布流水线
 
 ### v2.4.0（2026-12-14）
 - 移除内置 WebDAV 密码；收窄权限到坚果云域名；删除未使用的 `tabs` 权限
