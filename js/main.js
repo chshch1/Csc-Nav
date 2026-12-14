@@ -18,7 +18,7 @@
     const MAX_HISTORY = 10;
 
     const APP_CONFIG = {
-        version: '2.5.1',
+        version: '2.5.2',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -1946,20 +1946,29 @@ function clearStatsCloseTimer() {
     }
 
     // ==================== 添加/编辑操作 ====================
+    // 统一设置弹窗形态：文件夹模式只有名称、不要网址；
+    // locked=true 表示从「目录」进入，模式固定为文件夹，不显示切换复选框
+    function applyAddModalMode(isFolder, locked) {
+        const checkbox = document.getElementById('addIsFolder');
+        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
+        const urlGroup = document.getElementById('addUrlGroup');
+        const titleEl = document.querySelector('#addModal .modal-header h3');
+        if (checkbox) checkbox.checked = !!isFolder;
+        if (checkboxGroup) checkboxGroup.style.display = locked ? 'none' : 'block';
+        if (urlGroup) urlGroup.style.display = isFolder ? 'none' : 'block';
+        if (titleEl) titleEl.textContent = isFolder ? t('createFolder') : t('addCard');
+        const urlInput = document.getElementById('addUrl');
+        const urlErr = document.getElementById('addUrlError');
+        if (urlInput) clearFieldValidation(urlInput, urlErr);
+    }
+
     function openAddModal() {
         exitAllModes();
-        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
-        if (checkboxGroup) checkboxGroup.style.display = 'none';
-        const urlGroup = document.getElementById('addUrlGroup');
-        if (urlGroup) urlGroup.style.display = 'block';
-        const checkbox = document.getElementById('addIsFolder');
-        if (checkbox) checkbox.checked = false;
+        applyAddModalMode(false, false);
         const nameInput = document.getElementById('addName');
         if (nameInput) nameInput.value = '';
         const urlInput = document.getElementById('addUrl');
         if (urlInput) urlInput.value = '';
-        const titleEl = document.querySelector('#addModal .modal-header h3');
-        if (titleEl) titleEl.textContent = t('addCard');
         const modal = document.getElementById('addModal');
         if (modal) modal.style.display = 'flex';
         setTimeout(function() {
@@ -2049,18 +2058,8 @@ function clearStatsCloseTimer() {
     function showAddFolderModal() {
         exitAllModes();
         openAddModal();
-        const checkbox = document.getElementById('addIsFolder');
-        if (checkbox) checkbox.checked = true;
-        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
-        if (checkboxGroup) checkboxGroup.style.display = 'block';
-        const urlGroup = document.getElementById('addUrlGroup');
-        if (urlGroup) urlGroup.style.display = 'none';
-        const titleEl = document.querySelector('#addModal .modal-header h3');
-        if (titleEl) titleEl.textContent = t('createFolder');
-
-        const urlInput = document.getElementById('addUrl');
-        const urlErr = document.getElementById('addUrlError');
-        if (urlInput) clearFieldValidation(urlInput, urlErr);
+        // 从「目录」进入：固定为文件夹模式，不显示网址栏，也不显示模式切换复选框
+        applyAddModalMode(true, true);
         if (addFormAbortController) {
             addFormAbortController.abort();
             addFormAbortController = null;
@@ -2183,13 +2182,9 @@ function clearStatsCloseTimer() {
 
         if (checkbox) {
             checkbox.addEventListener('change', function() {
-                const isFolder = this.checked;
-                const urlGroup = document.getElementById('addUrlGroup');
-                if (urlGroup) {
-                    urlGroup.style.display = isFolder ? 'none' : 'block';
-                }
+                // 勾上「创建文件夹」→ 标题跟着变、网址栏隐藏；取消 → 回到添加卡片
+                applyAddModalMode(this.checked, false);
                 urlDirty = false;
-                clearFieldValidation(urlInput, urlError);
             }, { signal });
         }
 
