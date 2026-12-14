@@ -78,7 +78,16 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 base64 -w0 key.pem | gh secret set CRX_KEY -R chshch1/Csc-Nav
 ```
 
-之后发版就是：改 `manifest.json` 版本号 → `git tag v2.4.1 && git push --tags`。
+发版只需打标签，版本号由 CI 用标签校准，不用手改 `manifest.json`：
+
+```bash
+git tag v2.4.3 && git push origin v2.4.3
+```
+
+- 标签必须是 `vX.Y.Z`；格式不对会直接失败并给出错误提示
+- 打包前会把 runner 上 `manifest.json` 的 `version` 改成标签版本（只改工作区，不回写仓库），所以 crx / zip 的文件名和扩展内部版本号都与标签一致
+- tag 触发时会自动发布 Release，附 crx + zip，release notes 由 GitHub 自动生成；push 到 `main` 只打包上传 artifact、不发 Release
+
 
 > 注意：从 Chrome 137 起，官方 Chrome 只能从应用商店安装扩展，双击 `.crx` 会被拒绝。crx 适合企业策略下发（`ExtensionInstallForcelist`）、Chrome for Testing、或归档留存；日常自用仍然用「加载已解压的扩展程序」。
 

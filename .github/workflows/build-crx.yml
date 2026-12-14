@@ -28,6 +28,28 @@ jobs:
             echo "::warning::未配置 CRX_KEY secret，本次用临时密钥打包，扩展 ID 与正式版不同"
           fi
 
+      - name: 用 tag 校准版本号
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::标签必须是 vX.Y.Z 形式（当前 $TAG）"
+            exit 1
+          fi
+          python3 - "$VERSION" <<'PY'
+          import json, sys
+          v = sys.argv[1]
+          path = 'manifest.json'
+          data = json.load(open(path, encoding='utf-8'))
+          print('manifest 版本 %s -> %s' % (data['version'], v))
+          data['version'] = v
+          open(path, 'w', encoding='utf-8').write(
+              json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+          PY
+          echo "发布版本：$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 打包 crx + zip
         env:
           CHROME_BIN: /usr/bin/google-chrome
@@ -46,4 +68,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: dist/*
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
           generate_release_notes: true
