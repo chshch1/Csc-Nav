@@ -51,6 +51,37 @@
 
 > 同一个浏览器只能有一个扩展接管新标签页，如已安装其他新标签页扩展请先停用。
 
+## 打包 crx（自动构建）
+
+```bash
+./tools/pack_crx.sh          # → dist/Csc-Nav-<版本>.crx + dist/Csc-Nav-<版本>.zip
+```
+
+- 脚本只把扩展运行需要的文件拷进临时目录再交给 Chrome 打包，`.git`、`.github`、`tools`、`dist`、`*.pem` 不会进包
+- 签名密钥 `key.pem` 首次运行自动生成并留在仓库根目录（已在 `.gitignore`，**不要提交**）。同一个 key 签出的扩展 ID 恒定，升级可覆盖安装；本仓库当前 key 对应的 ID 是 `bdlacgfldlahjkhfnjjgmeaokmaaabkl`
+- 换机器 / 换人打包时，把 `key.pem` 一起带过去，否则等于发布了一个新扩展
+- 打包实际调用 Chrome 自带的 `--pack-extension`，无需额外依赖；`CHROME_BIN` 可指定浏览器路径（Linux/macOS/Windows 通用）
+
+改完文件自动重打包（需要 `inotify-tools`）：
+
+```bash
+while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; do ./tools/pack_crx.sh; done
+```
+
+### 持续集成
+
+`.github/workflows/build-crx.yml`：push 到 `main` 自动打包并上传 Actions artifact；打 `v*` 标签则额外建 GitHub Release 并附上 crx 与 zip。
+
+首次使用前把密钥存进仓库 secret（只需一次）：
+
+```bash
+base64 -w0 key.pem | gh secret set CRX_KEY -R chshch1/Csc-Nav
+```
+
+之后发版就是：改 `manifest.json` 版本号 → `git tag v2.4.1 && git push --tags`。
+
+> 注意：从 Chrome 137 起，官方 Chrome 只能从应用商店安装扩展，双击 `.crx` 会被拒绝。crx 适合企业策略下发（`ExtensionInstallForcelist`）、Chrome for Testing、或归档留存；日常自用仍然用「加载已解压的扩展程序」。
+
 ## 数据存储与隐私
 
 - 书签、设置、语言、背景图存在扩展的 `localStorage`；`bookList` 与 `nav_settings` 额外镜像一份到 `chrome.storage.local`
@@ -68,6 +99,8 @@ Csc-Nav/
 ├── style.css              # 样式（含 Toast）
 ├── popup.html / popup.js  # 工具栏弹窗
 ├── readme.html            # 内置使用说明
+├── tools/pack_crx.sh      # 一键打包 crx + zip
+├── .github/workflows/     # CI：自动打包、打 tag 发 Release
 ├── Sortable.min.js        # Sortable.js 1.15.0（MIT，第三方）
 ├── all.min.css            # Font Awesome 6.4.0 样式
 ├── webfonts/              # Font Awesome 字体（fa-solid / fa-brands）
