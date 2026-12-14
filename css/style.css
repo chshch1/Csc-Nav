@@ -474,7 +474,7 @@ input, textarea {
     color: #94a3b8;
     font-weight: 500;
 }
-.input-group input {
+.input-group input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
     padding: 10px 14px;
     background: #0f172a;
@@ -486,11 +486,30 @@ input, textarea {
     transition: border-color 0.25s ease, box-shadow 0.25s ease;
     box-sizing: border-box;
 }
-.input-group input:focus {
+.input-group input:not([type="checkbox"]):not([type="radio"]):focus {
     border-color: #3b82f6;
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
 }
-.input-group input::placeholder { color: #475569; }
+.input-group input:not([type="checkbox"]):not([type="radio"])::placeholder { color: #475569; }
+
+/* 「创建文件夹」复选框行：别让复选框继承整块输入框样式，变成一条长条 */
+#addFolderCheckboxGroup label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    font-size: 0.85rem;
+    color: #94a3b8;
+    cursor: pointer;
+}
+#addFolderCheckboxGroup input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: #3b82f6;
+    cursor: pointer;
+}
 .modal-buttons {
     display: flex;
     border-top: 1px solid #334155;

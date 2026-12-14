@@ -18,7 +18,7 @@
     const MAX_HISTORY = 10;
 
     const APP_CONFIG = {
-        version: '2.5.2',
+        version: '2.5.3',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,

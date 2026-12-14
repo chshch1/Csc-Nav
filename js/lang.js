@@ -2,7 +2,7 @@
 const LANG_DATA = {
     zh: {
         // 应用信息
-        appVersion: 'v2.5.2',
+        appVersion: 'v2.5.3',
         appUpdateDate: '2026/12/14',
         appAuthor: 'chshch',
         
@@ -217,7 +217,7 @@ const LANG_DATA = {
     },
     en: {
         // 应用信息
-        appVersion: 'v2.5.2',
+        appVersion: 'v2.5.3',
         appUpdateDate: '2026/12/14',
         appAuthor: 'chshch',
         
