@@ -18,7 +18,7 @@
     const MAX_HISTORY = 10;
 
     const APP_CONFIG = {
-        version: '2.5.0',
+        version: '2.5.1',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -2119,25 +2119,33 @@ function clearStatsCloseTimer() {
         clearFieldValidation(nameInput, nameError);
         clearFieldValidation(urlInput, urlError);
 
-        function validateName() {
+        // 用户是否动过该字段：没动过的字段不因失焦弹红字（点弹窗空白处不该报错）
+        let nameDirty = false;
+        let urlDirty = false;
+        const isFolderMode = function() { return !!(checkbox && checkbox.checked); };
+
+        function validateName(showEmptyError) {
+            if (showEmptyError === undefined) showEmptyError = true;
             const val = nameInput.value.trim();
             if (!val) {
-                setFieldError(nameInput, nameError, t('msgEnterName'));
+                if (showEmptyError) setFieldError(nameInput, nameError, t('msgEnterName'));
+                else clearFieldValidation(nameInput, nameError);
                 return false;
             }
             setFieldValid(nameInput, nameError);
             return true;
         }
 
-        function validateUrl() {
-            const isFolderMode = checkbox && checkbox.checked;
-            if (isFolderMode) {
+        function validateUrl(showEmptyError) {
+            if (showEmptyError === undefined) showEmptyError = true;
+            if (isFolderMode()) {
                 clearFieldValidation(urlInput, urlError);
                 return true;
             }
             const val = urlInput.value.trim();
             if (!val) {
-                setFieldError(urlInput, urlError, t('msgEnterUrl'));
+                if (showEmptyError) setFieldError(urlInput, urlError, t('msgEnterUrl'));
+                else clearFieldValidation(urlInput, urlError);
                 return false;
             }
             if (!/^https?:\/\//i.test(val)) {
@@ -2149,15 +2157,29 @@ function clearStatsCloseTimer() {
         }
 
         function validateAll() {
-            const nameOk = validateName();
-            const urlOk = validateUrl();
+            const nameOk = validateName(true);
+            const urlOk = validateUrl(true);
             return nameOk && urlOk;
         }
 
-        nameInput.addEventListener('input', validateName, { signal });
-        nameInput.addEventListener('blur', validateName, { signal });
-        urlInput.addEventListener('input', validateUrl, { signal });
-        urlInput.addEventListener('blur', validateUrl, { signal });
+        // 输入时实时反馈，但空值不报错；失焦时只有动过的字段才给结论
+        nameInput.addEventListener('input', function() {
+            nameDirty = true;
+            validateName(false);
+        }, { signal });
+        nameInput.addEventListener('blur', function() {
+            if (!nameDirty) return;
+            // 合法则收起绿框，非法才留红字：失焦后界面回到干净状态
+            if (validateName(false)) clearFieldValidation(nameInput, nameError);
+        }, { signal });
+        urlInput.addEventListener('input', function() {
+            urlDirty = true;
+            validateUrl(false);
+        }, { signal });
+        urlInput.addEventListener('blur', function() {
+            if (!urlDirty || isFolderMode()) return;
+            if (validateUrl(false)) clearFieldValidation(urlInput, urlError);
+        }, { signal });
 
         if (checkbox) {
             checkbox.addEventListener('change', function() {
@@ -2166,11 +2188,8 @@ function clearStatsCloseTimer() {
                 if (urlGroup) {
                     urlGroup.style.display = isFolder ? 'none' : 'block';
                 }
-                if (isFolder) {
-                    clearFieldValidation(urlInput, urlError);
-                } else {
-                    validateUrl();
-                }
+                urlDirty = false;
+                clearFieldValidation(urlInput, urlError);
             }, { signal });
         }
 
@@ -2207,24 +2226,32 @@ function clearStatsCloseTimer() {
             return urlGroup && urlGroup.style.display === 'none';
         }
 
-        function validateName() {
+        // 预填值不算「动过」：点弹窗空白处不会突然把输入框刷成红/绿
+        let nameDirty = false;
+        let urlDirty = false;
+
+        function validateName(showEmptyError) {
+            if (showEmptyError === undefined) showEmptyError = true;
             const val = nameInput.value.trim();
             if (!val) {
-                setFieldError(nameInput, nameError, t('msgEnterNewName'));
+                if (showEmptyError) setFieldError(nameInput, nameError, t('msgEnterNewName'));
+                else clearFieldValidation(nameInput, nameError);
                 return false;
             }
             setFieldValid(nameInput, nameError);
             return true;
         }
 
-        function validateUrl() {
+        function validateUrl(showEmptyError) {
+            if (showEmptyError === undefined) showEmptyError = true;
             if (isFolderMode()) {
                 clearFieldValidation(urlInput, urlError);
                 return true;
             }
             const val = urlInput.value.trim();
             if (!val) {
-                setFieldError(urlInput, urlError, t('msgEnterNewUrl'));
+                if (showEmptyError) setFieldError(urlInput, urlError, t('msgEnterNewUrl'));
+                else clearFieldValidation(urlInput, urlError);
                 return false;
             }
             if (!/^https?:\/\//i.test(val)) {
@@ -2236,15 +2263,28 @@ function clearStatsCloseTimer() {
         }
 
         function validateAll() {
-            const nameOk = validateName();
-            const urlOk = validateUrl();
+            const nameOk = validateName(true);
+            const urlOk = validateUrl(true);
             return nameOk && urlOk;
         }
 
-        nameInput.addEventListener('input', validateName, { signal });
-        nameInput.addEventListener('blur', validateName, { signal });
-        urlInput.addEventListener('input', validateUrl, { signal });
-        urlInput.addEventListener('blur', validateUrl, { signal });
+        nameInput.addEventListener('input', function() {
+            nameDirty = true;
+            validateName(false);
+        }, { signal });
+        nameInput.addEventListener('blur', function() {
+            if (!nameDirty) return;
+            // 合法则收起绿框，非法才留红字：失焦后界面回到干净状态
+            if (validateName(false)) clearFieldValidation(nameInput, nameError);
+        }, { signal });
+        urlInput.addEventListener('input', function() {
+            urlDirty = true;
+            validateUrl(false);
+        }, { signal });
+        urlInput.addEventListener('blur', function() {
+            if (!urlDirty || isFolderMode()) return;
+            if (validateUrl(false)) clearFieldValidation(urlInput, urlError);
+        }, { signal });
 
         nameInput.addEventListener('keydown', function(e) {
             if (e.key === 'Enter') {
