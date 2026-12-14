@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "LingDong Navigation · Bookmark Manager",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Local URL navigator, used as new tab page, supports add/edit/delete and drag-and-drop sorting",
+    "description": "Extension description"
+  }
+}

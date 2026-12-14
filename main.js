@@ -1,0 +1,3452 @@
+// 灵动导航主程序 - 本地搜索增强版（含表单验证 + 右键菜单）
+(function() {
+    // ==================== 配置 ====================
+    const STORAGE_KEY = 'bookList';
+    const SETTINGS_KEY = 'nav_settings';
+    const BG_SETTINGS_KEY = 'bg_settings';
+    const LANG_KEY = 'nav_language';
+    const WEBDAV_SETTINGS_KEY = 'webdav_settings';
+    const SEARCH_HISTORY_KEY = 'search_history';
+    const AUTO_BACKUP_KEY = 'auto_backup_last_date';
+    const ICON_MAP_KEY = 'icon_map';
+    const DEFAULT_ODD_COLOR = "#1a3a4a";
+    const DEFAULT_EVEN_COLOR = "#4a2a3a";
+    const DEFAULT_OPACITY = 60;
+    const DEFAULT_ROW_GAP = 23;
+    const DEFAULT_COL_GAP = 12;
+    const DEFAULT_FONT_SIZE = 1.5;
+    const MAX_HISTORY = 10;
+
+    const APP_CONFIG = {
+        version: '2.4.0',
+        updateDate: '2026/12/14',
+        author: 'chshch',
+        MOVE_HOVER_DELAY: 800,
+        MIN_CARD_WIDTH: 150,
+        WEBDAV_SERVER: 'https://dav.jianguoyun.com/dav/',
+        BACKUP_DIR: 'Lingdong/',
+        BACKUP_FILE_NAME: 'lingdong_nav_backup.json',
+        AUTO_BACKUP_FILE_NAME: 'lingdong_nav_auto_backup.json',
+        SEARCH_ENGINES: {
+            baidu: { name: 'Baidu', url: 'https://www.baidu.com/s?wd=' },
+            google: { name: 'Google', url: 'https://www.google.com.hk/search?q=' },
+            bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+            wechat: { name: 'WeChat', url: 'https://weixin.sogou.com/weixin?type=2&query=' },
+            toutiao: { name: 'Toutiao', url: 'https://so.toutiao.com/search?dvpf=pc&keyword=' },
+            qihu: { name: '360', url: 'https://www.so.com/s?q=' }
+        }
+    };
+
+    const ICON_POOL = [
+        "fas fa-link", "fas fa-compass", "fas fa-chart-line",
+        "fas fa-cloud", "fas fa-code", "fas fa-database", "fas fa-envelope", "fas fa-file-alt",
+        "fas fa-home", "fas fa-image", "fas fa-laptop-code", "fas fa-music",
+        "fas fa-newspaper", "fas fa-palette", "fas fa-phone-alt", "fas fa-plane", "fas fa-rocket",
+        "fas fa-search", "fas fa-shield-alt", "fas fa-shopping-cart", "fas fa-star", "fas fa-tachometer-alt",
+        "fas fa-tasks", "fas fa-terminal", "fas fa-university", "fas fa-user-graduate", "fas fa-video",
+        "fas fa-wifi", "fas fa-crown", "fas fa-dice-d6", "fas fa-gem",
+        "fas fa-robot", "fas fa-brain", "fas fa-calculator", "fas fa-chalkboard-user", "fas fa-chart-simple",
+        "fas fa-clock", "fas fa-cloud-sun", "fas fa-comments", "fas fa-cubes", "fas fa-dharmachakra",
+        "fas fa-dove", "fas fa-dragon", "fas fa-dumbbell", "fas fa-futbol", "fas fa-gamepad",
+        "fas fa-graduation-cap", "fas fa-hands-helping", "fas fa-heartbeat", "fas fa-key", "fas fa-leaf",
+        "fas fa-lightbulb", "fas fa-lock", "fas fa-mug-hot", "fas fa-pen-fancy", "fas fa-satellite-dish",
+        "fas fa-camera", "fas fa-car", "fas fa-cat", "fas fa-chalkboard", "fas fa-church",
+        "fas fa-city", "fas fa-clipboard-list", "fas fa-coffee", "fas fa-cogs",
+        "fas fa-dog", "fas fa-draw-polygon", "fas fa-fish",
+        "fas fa-flag-checkered", "fas fa-flask", "fas fa-glasses", "fas fa-hippo", "fas fa-ice-cream",
+        "fas fa-kiwi-bird", "fas fa-landmark", "fas fa-microphone-alt", "fas fa-moon", "fas fa-paper-plane",
+        "fas fa-pizza-slice", "fas fa-qrcode", "fas fa-ring", "fas fa-snowflake", "fas fa-solar-panel",
+        "fas fa-space-shuttle", "fas fa-umbrella", "fas fa-user-astronaut",
+        "fas fa-trophy", "fas fa-bell", "fas fa-book", "fas fa-bullseye", "fas fa-coins", "fas fa-archway",
+        "fas fa-anchor", "fas fa-bolt", "fas fa-cube", "fas fa-fire", "fas fa-gift", "fas fa-heart",
+        "fas fa-infinity", "fas fa-meteor", "fas fa-peace", "fas fa-seedling", "fas fa-wind", "fas fa-yin-yang"
+    ];
+
+    // ==================== 全局状态 ====================
+    let currentLang = 'zh';
+    let currentFolderId = null;
+    let deleteMode = false;
+    let editMode = false;
+    let currentEditId = null;
+    let sortable = null;
+    let selectedItems = new Set();
+    let isSorting = false;
+    let pendingMoveData = null;
+    let iconMap = new Map();
+    let availableIcons = [];
+    let usedIconSet = new Set();
+
+    // 本地搜索相关
+    let localSearchMode = true;
+    let currentSearchKeyword = '';
+    let searchHistory = [];
+    let searchDebounceTimer = null;
+
+    // 表单验证相关的 AbortController
+    let addFormAbortController = null;
+    let editFormAbortController = null;
+
+// ==================== 图标持久化存储 ====================
+function saveIconMap() {
+    try {
+        const obj = {};
+        for (let [key, value] of iconMap) {
+            obj[String(key)] = value;
+        }
+        localStorage.setItem(ICON_MAP_KEY, JSON.stringify(obj));
+    } catch (e) {
+        console.warn('保存图标映射失败:', e);
+    }
+}
+
+function loadIconMap() {
+    try {
+        const saved = localStorage.getItem(ICON_MAP_KEY);
+        if (saved) {
+            const obj = JSON.parse(saved);
+            const map = new Map();
+            for (let key in obj) {
+                map.set(String(key), obj[key]);
+            }
+            return map;
+        }
+    } catch (e) {
+        console.warn('读取图标映射失败:', e);
+    }
+    return null;
+}
+
+function clearIconMap() {
+    try {
+        localStorage.removeItem(ICON_MAP_KEY);
+    } catch (e) {}
+    iconMap.clear();
+    usedIconSet.clear();
+    availableIcons = [...ICON_POOL];
+    for (let i = availableIcons.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+    }
+}
+
+// ==================== 图标系统初始化 ====================
+function initIconSystem() {
+    // 1. 从 localStorage 加载已有的图标映射
+    const savedMap = loadIconMap();
+    if (savedMap && savedMap.size > 0) {
+        iconMap = savedMap;
+    } else {
+        iconMap = new Map();
+    }
+
+    // 2. 重建 usedIconSet - 只包含 ICON_POOL 中存在的图标
+    usedIconSet.clear();
+    const keysToRemove = [];
+    for (let [id, icon] of iconMap) {
+        if (ICON_POOL.includes(icon)) {
+            usedIconSet.add(icon);
+        } else {
+            keysToRemove.push(id);
+        }
+    }
+    for (let id of keysToRemove) {
+        iconMap.delete(id);
+    }
+
+    // 3. 计算剩余可用图标并打乱
+    availableIcons = ICON_POOL.filter(ic => !usedIconSet.has(ic));
+    for (let i = availableIcons.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+    }
+
+    // 4. 保存映射
+    saveIconMap();
+    
+    console.log('🔄 图标系统初始化完成，已恢复 ' + iconMap.size + ' 个图标映射');
+    console.log('📊 可用图标数量: ' + availableIcons.length);
+    console.log('📋 已恢复的映射:', JSON.stringify(Object.fromEntries(iconMap)));
+}
+
+function assignIcon(id, fallbackName) {
+    // 统一转为字符串
+    const strId = String(id);
+    
+    // 1. 先检查内存中的 iconMap
+    if (iconMap.has(strId)) {
+        const icon = iconMap.get(strId);
+        if (ICON_POOL.includes(icon)) {
+            return icon;
+        } else {
+            iconMap.delete(strId);
+            usedIconSet.delete(icon);
+        }
+    }
+
+    // 2. 再次检查 localStorage（防止内存和存储不同步）
+    const savedMap = loadIconMap();
+    if (savedMap && savedMap.has(strId)) {
+        const icon = savedMap.get(strId);
+        if (ICON_POOL.includes(icon)) {
+            iconMap.set(strId, icon);
+            usedIconSet.add(icon);
+            const idx = availableIcons.indexOf(icon);
+            if (idx > -1) {
+                availableIcons.splice(idx, 1);
+            }
+            saveIconMap();
+            return icon;
+        }
+    }
+
+    // 3. 需要分配新图标
+    if (availableIcons.length === 0) {
+        const remaining = ICON_POOL.filter(ic => !usedIconSet.has(ic));
+        if (remaining.length === 0) {
+            usedIconSet.clear();
+            availableIcons = [...ICON_POOL];
+        } else {
+            availableIcons = remaining;
+        }
+        for (let i = availableIcons.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+        }
+    }
+
+    let chosen;
+    if (fallbackName) {
+        let hash = 0;
+        for (let i = 0; i < fallbackName.length; i++) {
+            hash = ((hash << 5) - hash) + fallbackName.charCodeAt(i);
+            hash = hash & hash;
+        }
+        const index = Math.abs(hash) % availableIcons.length;
+        chosen = availableIcons.splice(index, 1)[0];
+    } else {
+        chosen = availableIcons.pop();
+    }
+
+    usedIconSet.add(chosen);
+    iconMap.set(strId, chosen);
+    saveIconMap();
+    return chosen;
+}
+
+function getDistinctIconForId(id, fallbackName) {
+    return assignIcon(id, fallbackName);
+}
+
+function syncIconMapWithItems(items) {
+    const currentIds = new Set(items.map(i => String(i.id)));
+    let needSave = false;
+
+    // 移除已删除的图标映射
+    for (let key of iconMap.keys()) {
+        if (!currentIds.has(String(key))) {
+            const icon = iconMap.get(key);
+            usedIconSet.delete(icon);
+            iconMap.delete(key);
+            needSave = true;
+            // 修复：检查是否已存在，避免重复添加
+            if (!availableIcons.includes(icon) && ICON_POOL.includes(icon)) {
+                availableIcons.push(icon);
+            }
+        }
+    }
+    if (needSave) {
+        for (let i = availableIcons.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+        }
+    }
+
+    // 为新卡片分配图标（只针对 bookmark，folder 不需要图标）
+    const needAssign = items.filter(item => !iconMap.has(String(item.id)) && !isFolder(item));
+    for (let item of needAssign) {
+        assignIcon(item.id, item.name);
+    }
+
+    if (needSave || needAssign.length > 0) {
+        saveIconMap();
+    }
+}
+    // ==================== 工具函数 ====================
+    function escapeHtml(str) {
+        if (str === null || str === undefined || str === '') return '';
+        return String(str).replace(/[&<>"']/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            if (m === '"') return '&quot;';
+            return '&#39;';
+        });
+    }
+
+    function extractDomain(url) {
+        try {
+            return new URL(url).hostname.replace(/^www\./, '');
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function generateId() {
+        return Date.now() + Math.random() * 1000;
+    }
+
+    function isFolder(item) {
+        return item && item.type === 'folder';
+    }
+
+    function normalizeParentId(item) {
+        const result = { ...item };
+        if (result.parentId && result.parentId !== '' && result.parentId !== null) {
+            result.parentId = String(result.parentId);
+        } else {
+            delete result.parentId;
+        }
+        return result;
+    }
+
+    function hexToRgba(hex, alphaPercent) {
+        hex = hex.replace('#', '');
+        if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+        const r = parseInt(hex.substring(0, 2), 16);
+        const g = parseInt(hex.substring(2, 4), 16);
+        const b = parseInt(hex.substring(4, 6), 16);
+        return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (alphaPercent / 100) + ')';
+    }
+
+    // ==================== 多语言 ====================
+    const i18n = LANG_DATA;
+
+    function getLang() {
+        // 支持 readme.html?lang=en 这类显式指定，优先于本地保存
+        try {
+            const urlLang = new URLSearchParams(location.search).get('lang');
+            if (urlLang === 'zh' || urlLang === 'en') {
+                currentLang = urlLang;
+                localStorage.setItem(LANG_KEY, urlLang);
+                return urlLang;
+            }
+        } catch (e) {}
+        const saved = localStorage.getItem(LANG_KEY);
+        if (saved && (saved === 'zh' || saved === 'en')) {
+            currentLang = saved;
+            return saved;
+        }
+        const browserLang = navigator.language || navigator.userLanguage;
+        currentLang = browserLang && browserLang.startsWith('zh') ? 'zh' : 'en';
+        localStorage.setItem(LANG_KEY, currentLang);
+        return currentLang;
+    }
+
+    function setLang(lang) {
+        if (lang !== 'zh' && lang !== 'en') return;
+        currentLang = lang;
+        localStorage.setItem(LANG_KEY, currentLang);
+        applyLanguage();
+        updateLangButtons();
+    }
+
+function t(key, params) {
+    if (typeof LANG_DATA === 'undefined') {
+        console.warn('LANG_DATA not loaded yet, using key:', key);
+        return key;
+    }
+    let text = (LANG_DATA[currentLang] && LANG_DATA[currentLang][key]) 
+        ? LANG_DATA[currentLang][key] 
+        : (LANG_DATA['zh'] && LANG_DATA['zh'][key]) 
+            ? LANG_DATA['zh'][key] 
+            : key;
+    if (params) {
+        for (let p in params) {
+            text = text.replace(new RegExp('\\{' + p + '\\}', 'g'), params[p]);
+        }
+    }
+    return text;
+}
+
+function applyLanguage() {
+    // 动态更新 html 标签的 lang 属性
+    if (document.documentElement) {
+        document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en-US';
+    }
+    
+    // 防御性检查：确保 LANG_DATA 已加载
+    if (typeof LANG_DATA === 'undefined') {
+        console.warn('LANG_DATA not loaded yet');
+        return;
+    }
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (key && key !== 'deleteConfirmMsg') {
+                el.innerHTML = t(key);
+            }
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+            const key = el.getAttribute('data-i18n-placeholder');
+            if (key) el.placeholder = t(key);
+        });
+        document.querySelectorAll('[data-i18n-title]').forEach(el => {
+            const key = el.getAttribute('data-i18n-title');
+            if (key) el.title = t(key);
+        });
+        // 版本号 / 更新日期统一取自 APP_CONFIG，避免多处硬编码漂移
+        document.querySelectorAll('[data-app-version]').forEach(el => {
+            if (el) el.textContent = 'v' + APP_CONFIG.version;
+        });
+        document.querySelectorAll('[data-app-date]').forEach(el => {
+            if (el) el.textContent = APP_CONFIG.updateDate;
+        });
+        document.querySelectorAll('[data-app-author]').forEach(el => {
+            if (el) el.textContent = t('appAuthor');
+        });
+        const titleEl = document.getElementById('pageTitle');
+        if (titleEl) titleEl.textContent = t('pageTitle');
+
+        updateSearchPlaceholder();
+        updateFolderButtonText();
+        updateEmptyState();
+        updateFolderChildCounts();
+
+        const appNameEl = document.querySelector('#aboutModal .about-version');
+        if (appNameEl) appNameEl.textContent = t('appNameFull');
+        const aboutMeta = document.querySelector('#aboutModal .about-meta');
+        if (aboutMeta) aboutMeta.innerHTML = t('aboutContent');
+        const readmeLink = document.getElementById('readmeLink');
+        if (readmeLink) readmeLink.href = 'readme.html?lang=' + currentLang;
+        updateDeleteConfirmMessage();
+    }
+
+    function updateDeleteConfirmMessage() {
+        const deleteMsg = document.getElementById('deleteConfirmMsg');
+        const count = document.getElementById('batchDeleteCount');
+        if (deleteMsg && count) {
+            deleteMsg.innerHTML = t('deleteConfirmPrefix') +
+                '<span class="highlight-delete">' + count.innerText + '</span>' +
+                t('deleteConfirmSuffix');
+        }
+    }
+
+    function updateSearchPlaceholder() {
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            if (localSearchMode) {
+                searchInput.placeholder = t('searchPlaceholderLocal') || '🔍 搜索本地卡片...';
+            } else {
+                const activeBtn = document.querySelector('.engine-btn.active');
+                const engine = activeBtn ? activeBtn.dataset.engine : null;
+                const engineName = engine ? t(engine) : null;
+                searchInput.placeholder = engineName ? t('searchPlaceholder', { engine: engineName }) : t('searchPlaceholderDefault');
+            }
+        }
+    }
+
+    function updateFolderButtonText() {
+        const addFolderBtn = document.getElementById('ctrlAddFolderBtn');
+        if (!addFolderBtn) return;
+        const span = addFolderBtn.querySelector('[data-i18n]');
+        if (currentFolderId !== null) {
+            if (span) span.textContent = t('home');
+            addFolderBtn.title = t('home');
+            addFolderBtn.classList.add('folder-home-mode');
+            addFolderBtn.onclick = function(e) {
+                e.stopPropagation();
+                navigateToRoot();
+            };
+        } else {
+            if (span) span.textContent = t('folder');
+            addFolderBtn.title = t('folder');
+            addFolderBtn.classList.remove('folder-home-mode');
+            addFolderBtn.onclick = showAddFolderModal;
+        }
+    }
+
+    function updateEmptyState() {
+        const emptyMsg = document.querySelector('#urlList .empty-msg');
+        if (emptyMsg) {
+            if (currentSearchKeyword) {
+                emptyMsg.innerHTML = t('searchNoResult', { keyword: escapeHtml(currentSearchKeyword) }) || '未找到与“' + escapeHtml(currentSearchKeyword) + '”相关的卡片';
+            } else {
+                emptyMsg.innerHTML = currentFolderId === null ? t('emptyRoot') : t('emptyFolder');
+            }
+        }
+    }
+
+    function updateLangButtons() {
+        const langZhBtn = document.getElementById('langZhBtn');
+        const langEnBtn = document.getElementById('langEnBtn');
+        if (langZhBtn && langEnBtn) {
+            langZhBtn.classList.toggle('active', currentLang === 'zh');
+            langEnBtn.classList.toggle('active', currentLang === 'en');
+        }
+    }
+
+    // ==================== 设置 ====================
+    function getSettings() {
+        const defaultSettings = {
+            maxColumns: 14,
+            oddColor: DEFAULT_ODD_COLOR,
+            evenColor: DEFAULT_EVEN_COLOR,
+            opacity: DEFAULT_OPACITY,
+            rowGap: DEFAULT_ROW_GAP,
+            colGap: DEFAULT_COL_GAP,
+            fontSize: DEFAULT_FONT_SIZE
+        };
+        const saved = localStorage.getItem(SETTINGS_KEY);
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                return { ...defaultSettings, ...parsed };
+            } catch (e) { return defaultSettings; }
+        }
+        return defaultSettings;
+    }
+
+    function saveSettings(settings) {
+        try {
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+            mirrorSet(SETTINGS_KEY, settings);
+        } catch (e) {
+            console.warn('保存设置失败:', e);
+        }
+    }
+
+    function getBgSettings() {
+        const defaultBgSettings = { bgImage: "" };
+        const saved = localStorage.getItem(BG_SETTINGS_KEY);
+        if (saved) {
+            try { return { ...defaultBgSettings, ...JSON.parse(saved) }; } catch (e) { return defaultBgSettings; }
+        }
+        return defaultBgSettings;
+    }
+
+    function saveBgSettings(settings) {
+        try {
+            localStorage.setItem(BG_SETTINGS_KEY, JSON.stringify(settings));
+            return true;
+        } catch (e) {
+            // 背景图以 base64 写入 localStorage，超出配额会抛错，这里显式反馈而不是静默失败
+            console.warn('保存背景设置失败（可能超出本地存储配额）:', e);
+            return false;
+        }
+    }
+
+    function applyBackground() {
+        const bgSettings = getBgSettings();
+        document.body.style.backgroundImage = bgSettings.bgImage ? 'url("' + bgSettings.bgImage + '")' : "url('bg.jpg')";
+        document.body.style.backgroundSize = "cover";
+        document.body.style.backgroundPosition = "center";
+        document.body.style.backgroundRepeat = "no-repeat";
+        document.body.style.backgroundAttachment = "fixed";
+    }
+
+    function applyAllSettings() {
+        const settings = getSettings();
+        applyRowGapSetting(settings.rowGap);
+        applyColGapSetting(settings.colGap);
+        applyFontSizeSetting(settings.fontSize);
+        applyMaxColumnsSetting(settings.maxColumns);
+        applyRowColors();
+    }
+
+    function applyMaxColumnsSetting(maxCol) {
+        // 按容器实际可用宽度推算列数：任何分辨率下滑块都生效，且不会把卡片压到不可读
+        const grid = document.getElementById('urlList');
+        if (!grid) return;
+        const settings = getSettings();
+        const limit = Math.max(1, parseInt(maxCol, 10) || settings.maxColumns || 14);
+        const gap = parseFloat(settings.colGap) || DEFAULT_COL_GAP;
+        const minWidth = APP_CONFIG.MIN_CARD_WIDTH;
+        const parent = grid.parentElement;
+        const available = Math.max(
+            (parent ? parent.clientWidth : 0) || grid.clientWidth || window.innerWidth,
+            minWidth
+        );
+        const fit = Math.floor((available + gap) / (minWidth + gap));
+        const columns = Math.max(1, Math.min(limit, fit));
+        grid.style.gridTemplateColumns = 'repeat(' + columns + ', minmax(0, 1fr))';
+        grid.dataset.columns = String(columns);
+        return columns;
+    }
+
+    function applyRowGapSetting(rowGap) {
+        let styleId = 'dynamic-row-gap';
+        let existing = document.getElementById(styleId);
+        if (existing) existing.remove();
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = '.url-grid { row-gap: ' + (rowGap || DEFAULT_ROW_GAP) + 'px !important; }';
+        document.head.appendChild(style);
+    }
+
+    function applyColGapSetting(colGap) {
+        let styleId = 'dynamic-col-gap';
+        let existing = document.getElementById(styleId);
+        if (existing) existing.remove();
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = '.url-grid { column-gap: ' + (colGap || DEFAULT_COL_GAP) + 'px !important; }';
+        document.head.appendChild(style);
+    }
+
+    function applyFontSizeSetting(fontSize) {
+        let styleId = 'dynamic-font-size';
+        let existing = document.getElementById(styleId);
+        if (existing) existing.remove();
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = '.url-name { font-size: ' + (fontSize || DEFAULT_FONT_SIZE) + 'rem !important; }';
+        document.head.appendChild(style);
+    }
+
+    function updateSetting(settingName, value, displayElement, displayFormatter) {
+        const settings = getSettings();
+        settings[settingName] = value;
+        saveSettings(settings);
+        if (displayElement) {
+            displayElement.innerText = displayFormatter ? displayFormatter(value) : value;
+        }
+        applyAllSettings();
+    }
+
+    // ==================== 数据操作 ====================
+    function getList() {
+        try {
+            const data = localStorage.getItem(STORAGE_KEY);
+            if (!data) return [];
+            const parsed = JSON.parse(data);
+            return parsed.map(item => normalizeParentId(item));
+        } catch (e) {
+            console.error('读取数据失败:', e);
+            return [];
+        }
+    }
+
+    function saveList(arr) {
+        try {
+            const cleanData = arr.map(item => normalizeParentId(item));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanData));
+            // 同步一份到扩展存储，浏览器清缓存后可自动找回
+            mirrorSet(STORAGE_KEY, cleanData);
+            return true;
+        } catch (e) {
+            console.error('保存数据失败:', e);
+            return false;
+        }
+    }
+
+    function getCurrentItems(allItems, filterKeyword) {
+        const items = allItems || getList();
+        if (filterKeyword && filterKeyword.trim() !== '') {
+            const keyword = filterKeyword.trim().toLowerCase();
+            return items.filter(item => {
+                if (isFolder(item)) {
+                    return item.name.toLowerCase().includes(keyword);
+                } else {
+                    const nameMatch = item.name.toLowerCase().includes(keyword);
+                    const urlMatch = item.url ? item.url.toLowerCase().includes(keyword) : false;
+                    const domainMatch = item.domain ? item.domain.toLowerCase().includes(keyword) : false;
+                    return nameMatch || urlMatch || domainMatch;
+                }
+            });
+        }
+        if (currentFolderId === null) {
+            return items.filter(item => !item.parentId);
+        }
+        const targetId = String(currentFolderId);
+        return items.filter(item => String(item.parentId) === targetId);
+    }
+
+    function getAllDescendantIds(parentId, allItems) {
+        const items = allItems || getList();
+        const ids = [];
+        const stack = [String(parentId)];
+        const visited = new Set();
+        while (stack.length > 0) {
+            const currentId = stack.pop();
+            if (visited.has(currentId)) continue;
+            visited.add(currentId);
+            const children = items.filter(item => String(item.parentId) === currentId);
+            for (let child of children) {
+                const childId = String(child.id);
+                if (!visited.has(childId)) {
+                    ids.push(childId);
+                    if (isFolder(child)) stack.push(childId);
+                }
+            }
+        }
+        return ids;
+    }
+
+    function addItem(item) {
+        const list = getList();
+        item.id = generateId();
+        list.push(normalizeParentId(item));
+        saveList(list);
+        return list;
+    }
+
+    function editItem(updatedItem) {
+        const list = getList();
+        const idx = list.findIndex(v => v.id === updatedItem.id);
+        if (idx > -1) {
+            const existing = list[idx];
+            const updated = { ...existing, ...updatedItem };
+            list[idx] = normalizeParentId(updated);
+            saveList(list);
+        }
+        return list;
+    }
+
+function deleteItems(ids) {
+    let list = getList();
+    let allIds = new Set();
+    const idSet = new Set(ids.map(id => String(id)));
+    for (let id of idSet) {
+        allIds.add(id);
+        const descendants = getAllDescendantIds(id, list);
+        for (let did of descendants) allIds.add(String(did));
+    }
+    // 删除图标映射
+    let needSave = false;
+    for (let id of allIds) {
+        if (iconMap.has(id)) {
+            const icon = iconMap.get(id);
+            usedIconSet.delete(icon);
+            iconMap.delete(id);
+            // 修复：检查是否已存在，避免重复添加
+            if (!availableIcons.includes(icon) && ICON_POOL.includes(icon)) {
+                availableIcons.push(icon);
+            }
+            needSave = true;
+        }
+    }
+    if (needSave) {
+        for (let i = availableIcons.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+        }
+        saveIconMap();
+    }
+    list = list.filter(v => !allIds.has(String(v.id)));
+    saveList(list);
+    return list;
+}
+
+    function getChildCount(folderId, allItems) {
+        const items = allItems || getList();
+        return items.filter(v => String(v.parentId) === String(folderId)).length;
+    }
+
+    // ==================== 搜索历史 ====================
+    function loadSearchHistory() {
+        try {
+            const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    searchHistory = parsed.slice(0, MAX_HISTORY);
+                    return;
+                }
+            }
+        } catch (e) {}
+        searchHistory = [];
+    }
+
+    function saveSearchHistory() {
+        try {
+            localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory.slice(0, MAX_HISTORY)));
+        } catch (e) {}
+    }
+
+    function addToHistory(keyword) {
+        keyword = keyword.trim();
+        if (!keyword) return;
+        const idx = searchHistory.indexOf(keyword);
+        if (idx > -1) {
+            searchHistory.splice(idx, 1);
+        }
+        searchHistory.unshift(keyword);
+        if (searchHistory.length > MAX_HISTORY) {
+            searchHistory = searchHistory.slice(0, MAX_HISTORY);
+        }
+        saveSearchHistory();
+    }
+
+    // ==================== 本地搜索核心 ====================
+    function performLocalSearch(keyword) {
+        keyword = keyword.trim();
+        currentSearchKeyword = keyword;
+        if (keyword === '') {
+            clearLocalSearch();
+            return;
+        }
+        addToHistory(keyword);
+        refreshList(keyword);
+        closeSuggestions();
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            const wrapper = searchInput.closest('.search-wrapper');
+            if (wrapper) wrapper.classList.add('has-text');
+        }
+    }
+
+    function clearLocalSearch() {
+        currentSearchKeyword = '';
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.value = '';
+            const wrapper = searchInput.closest('.search-wrapper');
+            if (wrapper) wrapper.classList.remove('has-text');
+        }
+        refreshList();
+        closeSuggestions();
+        updateSearchPlaceholder();
+    }
+
+    function filterCardsByKeyword(keyword, allItems) {
+        if (!keyword || keyword.trim() === '') return allItems;
+        const kw = keyword.trim().toLowerCase();
+        return allItems.filter(item => {
+            if (isFolder(item)) {
+                return item.name.toLowerCase().includes(kw);
+            } else {
+                const nameMatch = item.name.toLowerCase().includes(kw);
+                const urlMatch = item.url ? item.url.toLowerCase().includes(kw) : false;
+                const domainMatch = item.domain ? item.domain.toLowerCase().includes(kw) : false;
+                return nameMatch || urlMatch || domainMatch;
+            }
+        });
+    }
+
+    function getSuggestions(keyword, allItems) {
+        if (!keyword || keyword.trim() === '') {
+            return searchHistory.slice(0, 5).map(k => ({ type: 'history', text: k, sub: '' }));
+        }
+        const kw = keyword.trim().toLowerCase();
+        const matches = [];
+        const seen = new Set();
+        for (let item of allItems) {
+            let matchedText = '';
+            let subText = '';
+            if (isFolder(item)) {
+                if (item.name.toLowerCase().includes(kw)) {
+                    matchedText = item.name;
+                    subText = '📁 ' + (currentLang === 'zh' ? '文件夹' : 'Folder');
+                }
+            } else {
+                const nameLow = item.name.toLowerCase();
+                const urlLow = item.url ? item.url.toLowerCase() : '';
+                const domainLow = item.domain ? item.domain.toLowerCase() : '';
+                if (nameLow.includes(kw)) {
+                    matchedText = item.name;
+                    subText = item.domain || '';
+                } else if (urlLow.includes(kw)) {
+                    matchedText = item.url;
+                    subText = item.name;
+                } else if (domainLow.includes(kw)) {
+                    matchedText = item.domain;
+                    subText = item.name;
+                }
+            }
+            if (matchedText && !seen.has(matchedText + subText)) {
+                seen.add(matchedText + subText);
+                matches.push({ type: 'card', text: matchedText, sub: subText, item: item });
+                if (matches.length >= 5) break;
+            }
+        }
+        if (matches.length < 5) {
+            for (let h of searchHistory) {
+                if (h.toLowerCase().includes(kw) && !seen.has(h)) {
+                    seen.add(h);
+                    matches.push({ type: 'history', text: h, sub: '' });
+                    if (matches.length >= 5) break;
+                }
+            }
+        }
+        return matches;
+    }
+
+    // ==================== 建议下拉UI ====================
+    function showSuggestions(suggestions) {
+        const container = document.getElementById('searchSuggestions');
+        if (!container) return;
+        container.innerHTML = '';
+        if (!suggestions || suggestions.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'suggestion-empty';
+            empty.textContent = t('searchNoSuggestion') || '无匹配';
+            container.appendChild(empty);
+            container.classList.add('show');
+            return;
+        }
+        let hasHistory = suggestions.some(s => s.type === 'history');
+        let hasCard = suggestions.some(s => s.type === 'card');
+        if (hasCard) {
+            const cardItems = suggestions.filter(s => s.type === 'card');
+            for (let s of cardItems) {
+                const div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.innerHTML = `
+                    <span class="suggestion-icon"><i class="fas fa-link"></i></span>
+                    <span class="suggestion-text">${highlightText(s.text, document.getElementById('searchInput')?.value || '')}</span>
+                    <span class="suggestion-sub">${escapeHtml(s.sub)}</span>
+                `;
+                div.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    const input = document.getElementById('searchInput');
+                    if (input) {
+                        input.value = s.text;
+                        performLocalSearch(s.text);
+                    }
+                });
+                container.appendChild(div);
+            }
+        }
+        if (hasCard && hasHistory) {
+            const divider = document.createElement('div');
+            divider.className = 'suggestion-divider';
+            container.appendChild(divider);
+        }
+        if (hasHistory) {
+            const historyItems = suggestions.filter(s => s.type === 'history');
+            for (let s of historyItems) {
+                const div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.innerHTML = `
+                    <span class="suggestion-icon"><i class="fas fa-clock"></i></span>
+                    <span class="suggestion-text">${highlightText(s.text, document.getElementById('searchInput')?.value || '')}</span>
+                    <span class="suggestion-sub">${t('history') || '历史'}</span>
+                `;
+                div.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    const input = document.getElementById('searchInput');
+                    if (input) {
+                        input.value = s.text;
+                        performLocalSearch(s.text);
+                    }
+                });
+                container.appendChild(div);
+            }
+        }
+        container.classList.add('show');
+    }
+
+    function closeSuggestions() {
+        const container = document.getElementById('searchSuggestions');
+        if (container) container.classList.remove('show');
+    }
+
+    function highlightText(text, keyword) {
+        if (!keyword) return escapeHtml(text);
+        const kw = keyword.trim();
+        const idx = text.toLowerCase().indexOf(kw.toLowerCase());
+        if (idx === -1) return escapeHtml(text);
+        const before = escapeHtml(text.substring(0, idx));
+        const match = escapeHtml(text.substring(idx, idx + kw.length));
+        const after = escapeHtml(text.substring(idx + kw.length));
+        return before + '<span class="highlight">' + match + '</span>' + after;
+    }
+
+    // ==================== 弹窗 ====================
+function showMessage(msg, isError) {
+    // 轻量 Toast：右上角浮层，不遮挡页面，可叠加，自动消失
+    let stack = document.getElementById('toastStack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'toastStack';
+        stack.className = 'toast-stack';
+        document.body.appendChild(stack);
+    }
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (isError ? ' toast-error' : '');
+    toast.textContent = msg;
+    stack.appendChild(toast);
+    requestAnimationFrame(function() { toast.classList.add('show'); });
+    const life = isError ? 4000 : 2000;
+    setTimeout(function() {
+        toast.classList.remove('show');
+        setTimeout(function() {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 220);
+    }, life);
+    // 最多同时显示 4 条，避免堆满屏幕
+    while (stack.children.length > 4) stack.removeChild(stack.firstChild);
+}
+
+function closeMessage() {
+    const stack = document.getElementById('toastStack');
+    if (!stack) return;
+    while (stack.firstChild) stack.removeChild(stack.firstChild);
+}
+
+    // ==================== 确认弹窗 ====================
+    let confirmCallback = null;
+    let confirmCancelCallback = null;
+
+    function showConfirm(title, text, onOk, onCancel) {
+        const confirmModal = document.getElementById('confirmModal');
+        if (!confirmModal) return;
+        const titleEl = document.getElementById('confirmModalTitle');
+        const textEl = document.getElementById('confirmModalText');
+        if (titleEl) titleEl.textContent = title || t('tip');
+        if (textEl) textEl.innerHTML = text || '';
+        confirmCallback = onOk || null;
+        confirmCancelCallback = onCancel || null;
+        confirmModal.style.display = 'flex';
+    }
+
+    function hideConfirm() {
+        const confirmModal = document.getElementById('confirmModal');
+        if (confirmModal) confirmModal.style.display = 'none';
+        confirmCallback = null;
+        confirmCancelCallback = null;
+    }
+
+    // ==================== 选择模式 ====================
+    function clearSelection() {
+        selectedItems.clear();
+        document.querySelectorAll('#urlList .url-card').forEach(card => card.classList.remove('selected-for-delete'));
+        updateDeleteCount();
+    }
+
+    function exitAllModes() {
+        if (deleteMode) deactivateDeleteMode();
+        if (editMode) deactivateEditMode();
+    }
+
+    // ==================== 删除按钮计数 ====================
+    function injectBadgeStyles() {
+        const styleId = 'delete-badge-styles';
+        if (document.getElementById(styleId)) return;
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+            @keyframes badgePop { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.2); } 100% { transform: scale(1); opacity: 1; } }
+            @keyframes badgeShrink { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(0); opacity: 0; } }
+            .tool-btn { position: relative !important; }
+            .delete-badge {
+                position: absolute !important;
+                top: -6px !important;
+                right: -6px !important;
+                background: #ef4444 !important;
+                color: white !important;
+                border-radius: 50% !important;
+                font-size: 0.6rem !important;
+                font-weight: bold !important;
+                min-width: 18px !important;
+                height: 18px !important;
+                padding: 0 4px !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                border: 2px solid #1e293b !important;
+                box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4) !important;
+                animation: badgePop 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+                z-index: 10 !important;
+                pointer-events: none !important;
+                font-family: system-ui, -apple-system, sans-serif !important;
+                line-height: 1 !important;
+            }
+            .delete-badge.shrink { animation: badgeShrink 0.2s ease forwards !important; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function updateDeleteCount() {
+        const delBtn = document.getElementById('ctrlDeleteBtn');
+        if (!delBtn) return;
+        if (!delBtn.style.position || delBtn.style.position === 'static') delBtn.style.position = 'relative';
+        const oldBadge = delBtn.querySelector('.delete-badge');
+        if (oldBadge) {
+            oldBadge.classList.add('shrink');
+            setTimeout(() => { if (oldBadge.parentNode) oldBadge.remove(); }, 200);
+        }
+        const count = selectedItems.size;
+        if (count > 0 && deleteMode) {
+            setTimeout(() => {
+                const existingBadge = delBtn.querySelector('.delete-badge');
+                if (existingBadge) existingBadge.remove();
+                const badge = document.createElement('span');
+                badge.className = 'delete-badge';
+                badge.textContent = count > 99 ? '99+' : count;
+                delBtn.appendChild(badge);
+            }, 50);
+        }
+    }
+
+    // ==================== 删除模式 ====================
+    function activateDeleteMode() {
+        if (deleteMode) { executeDelete(); return; }
+        deleteMode = true;
+        editMode = false;
+        clearSelection();
+        updateBtnActiveState();
+        injectBadgeStyles();
+        updateDeleteCount();
+        refreshList();
+    }
+
+    function deactivateDeleteMode() {
+        deleteMode = false;
+        clearSelection();
+        updateBtnActiveState();
+        updateDeleteCount();
+        refreshList();
+    }
+
+    function executeDelete() {
+        if (selectedItems.size === 0) {
+            showMessage(t('msgSelectCardsToDelete'), true);
+            return;
+        }
+        const countEl = document.getElementById('batchDeleteCount');
+        if (countEl) countEl.innerText = selectedItems.size;
+        const deleteMsg = document.getElementById('deleteConfirmMsg');
+        if (deleteMsg) {
+            deleteMsg.innerHTML = t('deleteConfirmPrefix') +
+                '<span class="highlight-delete">' + selectedItems.size + '</span>' +
+                t('deleteConfirmSuffix');
+        }
+        const modal = document.getElementById('batchDeleteModal');
+        if (modal) modal.style.display = 'flex';
+    }
+
+    function confirmBatchDelete() {
+        const ids = Array.from(selectedItems);
+        deleteItems(ids);
+        deactivateDeleteMode();
+        refreshList();
+        const modal = document.getElementById('batchDeleteModal');
+        if (modal) modal.style.display = 'none';
+        updateDeleteCount();
+    }
+
+    // ==================== 编辑模式 ====================
+    function activateEditMode() {
+        editMode = true;
+        deleteMode = false;
+        clearSelection();
+        updateBtnActiveState();
+        refreshList();
+    }
+
+    function deactivateEditMode() {
+        editMode = false;
+        const modal = document.getElementById('editModal');
+        if (modal) modal.style.display = 'none';
+        clearSelection();
+        updateBtnActiveState();
+        refreshList();
+        if (editFormAbortController) {
+            editFormAbortController.abort();
+            editFormAbortController = null;
+        }
+    }
+
+    function updateBtnActiveState() {
+        const editBtn = document.getElementById('ctrlEditBtn');
+        const delBtn = document.getElementById('ctrlDeleteBtn');
+        if (editBtn) editBtn.classList.toggle('active', editMode);
+        if (delBtn) delBtn.classList.toggle('danger-active', deleteMode);
+    }
+
+    // ==================== 移入文件夹（拖拽） ====================
+    function requestMoveToFolder(dragElement, folderElement) {
+        if (!dragElement || !folderElement || dragElement === folderElement) return;
+        const dragId = dragElement.dataset.id;
+        const folderId = folderElement.dataset.id;
+        if (!dragId || !folderId) return;
+
+        const allItems = getList();
+        const dragItem = allItems.find(v => String(v.id) === String(dragId));
+        const folderItem = allItems.find(v => String(v.id) === String(folderId));
+        if (!dragItem || !folderItem) {
+            showMessage(t('msgCardOrFolderNotExist'), true);
+            return;
+        }
+        if (!isFolder(folderItem)) {
+            showMessage(t('msgTargetNotFolder'), true);
+            return;
+        }
+        if (isFolder(dragItem)) {
+            showMessage(t('msgCannotMoveFolder'), true);
+            return;
+        }
+        if (String(dragItem.parentId) === String(folderId)) {
+            showMessage(t('msgAlreadyInTarget'), false);
+            return;
+        }
+        let parentId = folderItem.parentId;
+        while (parentId) {
+            if (String(parentId) === String(dragId)) {
+                showMessage(t('msgCircularReference'), true);
+                return;
+            }
+            const parent = allItems.find(v => v.id === parentId);
+            parentId = parent ? parent.parentId : null;
+        }
+
+        pendingMoveData = {
+            dragId, folderId,
+            dragName: dragItem.name,
+            folderName: folderItem.name,
+            dragElement, folderElement
+        };
+
+        showConfirm(
+            t('moveConfirm'),
+            t('moveConfirmText', {
+                dragName: '<span style="color:#60a5fa;">' + escapeHtml(dragItem.name) + '</span>',
+                folderName: '<span style="color:#fbbf24;">' + escapeHtml(folderItem.name) + '</span>'
+            }),
+            executeMoveToFolder,
+            cancelMoveToFolder
+        );
+    }
+
+    function executeMoveToFolder() {
+        if (!pendingMoveData) return;
+        const { dragId, folderId } = pendingMoveData;
+        let allItems = getList();
+        const dragItem = allItems.find(v => String(v.id) === String(dragId));
+        const folderItem = allItems.find(v => String(v.id) === String(folderId));
+        if (!dragItem || !folderItem) {
+            showMessage(t('msgCardOrFolderNotExist'), true);
+            pendingMoveData = null;
+            return;
+        }
+        dragItem.parentId = String(folderId);
+        if (!saveList(allItems)) {
+            showMessage(t('msgSaveFailed'), true);
+            pendingMoveData = null;
+            return;
+        }
+        if (pendingMoveData.dragElement) pendingMoveData.dragElement._movedToFolder = true;
+        if (pendingMoveData.folderElement) {
+            pendingMoveData.folderElement.style.borderColor = '';
+            pendingMoveData.folderElement.style.boxShadow = '';
+        }
+        pendingMoveData = null;
+        refreshList();
+        setTimeout(updateFolderChildCounts, 100);
+        setTimeout(initSortable, 200);
+    }
+
+    function cancelMoveToFolder() {
+        pendingMoveData = null;
+        document.querySelectorAll('.url-card.folder-card').forEach(card => {
+            card.style.borderColor = '';
+            card.style.boxShadow = '';
+        });
+    }
+
+    // ==================== 移出到根目录 ====================
+    function moveToRoot(cardId) {
+        let allItems = getList();
+        const card = allItems.find(v => String(v.id) === String(cardId));
+        if (!card) { showMessage(t('msgCardNotExist'), true); return; }
+        if (isFolder(card)) { showMessage(t('msgCannotMoveOutFolder'), true); return; }
+        const index = allItems.findIndex(v => String(v.id) === String(cardId));
+        if (index !== -1) allItems.splice(index, 1);
+        delete card.parentId;
+        allItems.push(card);
+        if (saveList(allItems)) refreshList();
+        else showMessage(t('msgMoveOutFailed'), true);
+    }
+
+    // ==================== 更新文件夹子项计数 ====================
+    function updateFolderChildCounts() {
+        const allItems = getList();
+        document.querySelectorAll('.url-card.folder-card').forEach(card => {
+            const id = card.dataset.id;
+            if (!id) return;
+            const folder = allItems.find(v => String(v.id) === String(id));
+            if (folder && isFolder(folder)) {
+                const childCount = getChildCount(folder.id, allItems);
+                const domainEl = card.querySelector('.folder-domain');
+                if (domainEl) domainEl.textContent = t('folderCount', { count: childCount });
+            }
+        });
+    }
+
+// ==================== 统计更新 ====================
+function updateStats() {
+    const allItems = getList();
+    const total = allItems.length;
+    const bookmarks = allItems.filter(item => !isFolder(item)).length;
+    const folders = allItems.filter(item => isFolder(item)).length;
+    
+    // 当前目录下的卡片数
+    const currentItems = getCurrentItems(allItems, currentSearchKeyword);
+    const currentCount = currentItems.length;
+    
+    const totalEl = document.getElementById('statTotal');
+    const bookmarksEl = document.getElementById('statBookmarks');
+    const foldersEl = document.getElementById('statFolders');
+    const currentEl = document.getElementById('statCurrentCount');
+    
+    if (totalEl) {
+        const oldVal = parseInt(totalEl.textContent) || 0;
+        totalEl.textContent = total;
+        if (oldVal !== total) animateStat(totalEl);
+    }
+    if (bookmarksEl) {
+        const oldVal = parseInt(bookmarksEl.textContent) || 0;
+        bookmarksEl.textContent = bookmarks;
+        if (oldVal !== bookmarks) animateStat(bookmarksEl);
+    }
+    if (foldersEl) {
+        const oldVal = parseInt(foldersEl.textContent) || 0;
+        foldersEl.textContent = folders;
+        if (oldVal !== folders) animateStat(foldersEl);
+    }
+    if (currentEl) {
+        const oldVal = parseInt(currentEl.textContent) || 0;
+        currentEl.textContent = currentCount;
+        if (oldVal !== currentCount) animateStat(currentEl);
+    }
+    
+    // 更新徽章（显示总数）
+    updateStatsBadge(total);
+}
+
+function animateStat(el) {
+    if (!el) return;
+    el.classList.remove('pop');
+    // 强制回流触发动画
+    void el.offsetWidth;
+    el.classList.add('pop');
+}
+
+function updateStatsBadge(total) {
+    const badge = document.getElementById('statsBadge');
+    if (!badge) return;
+    if (total > 0) {
+        badge.textContent = total > 99 ? '99+' : total;
+        badge.style.display = 'block';  // 显示数字
+    } else {
+        badge.textContent = '0';
+        badge.style.display = 'block';  // 始终显示，但为0时显示0
+    }
+}
+
+// ==================== 统计面板控制 ====================
+let statsCloseTimer = null;
+
+function initStatsControl() {
+    const toggle = document.getElementById('statsToggle');
+    const content = document.getElementById('statsContent');
+    const statsFloat = document.getElementById('statsFloat');
+    
+    if (!toggle || !content || !statsFloat) return;
+    
+    // 默认关闭
+    content.classList.remove('show');
+    clearStatsCloseTimer();
+    
+    // ===== 鼠标悬停控制 =====
+    // 鼠标进入按钮或面板时打开
+    statsFloat.addEventListener('mouseenter', function() {
+        content.classList.add('show');
+        clearStatsCloseTimer();
+    });
+    
+    // 鼠标离开按钮和面板时，延迟关闭（给用户时间移入面板）
+    statsFloat.addEventListener('mouseleave', function() {
+        // 延迟一点点关闭，防止鼠标从按钮移到面板时闪烁
+        startStatsCloseTimer(300);
+    });
+    
+    // ===== 点击按钮切换 =====
+    toggle.addEventListener('click', function(e) {
+        e.stopPropagation();
+        content.classList.toggle('show');
+        if (content.classList.contains('show')) {
+            clearStatsCloseTimer();
+        } else {
+            clearStatsCloseTimer();
+        }
+    });
+    
+    // 鼠标在面板上悬停时保持打开
+    content.addEventListener('mouseenter', function() {
+        clearStatsCloseTimer();
+    });
+    
+    content.addEventListener('mouseleave', function() {
+        // 鼠标离开面板后，如果鼠标不在按钮上，延迟关闭
+        if (!statsFloat.matches(':hover')) {
+            startStatsCloseTimer(300);
+        }
+    });
+}
+
+function startStatsCloseTimer(delay) {
+    clearStatsCloseTimer();
+    statsCloseTimer = setTimeout(function() {
+        const content = document.getElementById('statsContent');
+        if (content) {
+            content.classList.remove('show');
+        }
+        statsCloseTimer = null;
+    }, delay || 5000);
+}
+
+function clearStatsCloseTimer() {
+    if (statsCloseTimer) {
+        clearTimeout(statsCloseTimer);
+        statsCloseTimer = null;
+    }
+}
+
+    // ==================== 行颜色应用 ====================
+    function applyRowColors() {
+        const allCards = document.querySelectorAll('#urlList .url-card');
+        if (allCards.length === 0) return;
+        const settings = getSettings();
+        // 用真实渲染列数分组，避免配色带与视觉行错位
+        const gridEl = document.getElementById('urlList');
+        const renderedCols = gridEl ? parseInt(gridEl.dataset.columns, 10) : 0;
+        const groupSize = renderedCols > 0 ? renderedCols : (settings.maxColumns || 14);
+        const opacity = settings.opacity;
+        const oddColorRgba = hexToRgba(settings.oddColor, opacity);
+        const evenColorRgba = hexToRgba(settings.evenColor, opacity);
+        for (let i = 0; i < allCards.length; i++) {
+            const card = allCards[i];
+            const groupIndex = Math.floor(i / groupSize);
+            card.style.backgroundColor = groupIndex % 2 === 0 ? oddColorRgba : evenColorRgba;
+            card.classList.toggle('group-odd', groupIndex % 2 === 0);
+            card.classList.toggle('group-even', groupIndex % 2 !== 0);
+        }
+    }
+
+    // ==================== 拖拽排序 ====================
+    function initSortable() {
+        // 网格容器本身不会被替换，绑定一次即可复用，避免每次渲染重建
+        if (sortable) return;
+        const grid = document.getElementById('urlList');
+        if (!grid) return;
+
+        let hoverTimer = null;
+        let hoverTarget = null;
+        let dragItem = null;
+
+        sortable = new Sortable(grid, {
+            animation: 200,
+            draggable: '.url-card',
+            ghostClass: 'sortable-ghost',
+            forceFallback: true,
+            onStart: function(evt) {
+                dragItem = evt.item;
+                hoverTarget = null;
+                if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+            },
+            onMove: function(evt) {
+                const target = evt.related;
+                if (target && target.classList && target.classList.contains('folder-card')) {
+                    if (hoverTarget !== target) {
+                        hoverTarget = target;
+                        if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+                        target.style.borderColor = '#60a5fa';
+                        target.style.boxShadow = '0 0 20px rgba(96, 165, 250, 0.6)';
+                        hoverTimer = setTimeout(function() {
+                            requestMoveToFolder(dragItem, target);
+                            hoverTimer = null;
+                        }, APP_CONFIG.MOVE_HOVER_DELAY);
+                    }
+                } else {
+                    if (hoverTarget) {
+                        hoverTarget.style.borderColor = '';
+                        hoverTarget.style.boxShadow = '';
+                        hoverTarget = null;
+                    }
+                    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+                }
+                return true;
+            },
+            onEnd: function(evt) {
+                if (hoverTarget) {
+                    hoverTarget.style.borderColor = '';
+                    hoverTarget.style.boxShadow = '';
+                    hoverTarget = null;
+                }
+                if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+                if (dragItem && dragItem._movedToFolder) {
+                    dragItem._movedToFolder = false;
+                    dragItem = null;
+                    return;
+                }
+                if (isSorting) return;
+                isSorting = true;
+                try {
+                    const currentCards = document.querySelectorAll('.url-card');
+                    const allItems = getList();
+                    const newOrder = [];
+                    const seenIds = new Set();
+                    currentCards.forEach(card => {
+                        const id = card.dataset.id;
+                        if (!id) return;
+                        const found = allItems.find(v => String(v.id) === String(id));
+                        if (found && !seenIds.has(String(id))) {
+                            newOrder.push(found);
+                            seenIds.add(String(id));
+                        }
+                    });
+                    if (newOrder.length > 0) {
+                        let otherItems;
+                        if (currentFolderId === null) {
+                            otherItems = allItems.filter(v => v.parentId && v.parentId !== '' && v.parentId !== null);
+                        } else {
+                            otherItems = allItems.filter(v => String(v.parentId) !== String(currentFolderId));
+                        }
+                        const mergedItems = [...otherItems];
+                        const mergedIds = new Set(mergedItems.map(v => String(v.id)));
+                        for (let item of newOrder) {
+                            if (!mergedIds.has(String(item.id))) {
+                                mergedItems.push(item);
+                                mergedIds.add(String(item.id));
+                            }
+                        }
+                        saveList(mergedItems);
+                    }
+                } catch (e) { console.error('排序错误:', e); }
+                isSorting = false;
+                dragItem = null;
+            }
+        });
+    }
+
+    // ==================== 右键菜单功能 ====================
+    let contextMenu = null;
+
+    function createContextMenu() {
+        const menu = document.createElement('div');
+        menu.id = 'customContextMenu';
+        menu.className = 'custom-context-menu';
+        document.body.appendChild(menu);
+        return menu;
+    }
+
+    function showContextMenu(items, x, y) {
+        if (!contextMenu) contextMenu = createContextMenu();
+        contextMenu.innerHTML = '';
+        items.forEach(item => {
+            const btn = document.createElement('button');
+            btn.textContent = item.label;
+            btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(59,130,246,0.15)'; });
+            btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                hideContextMenu();
+                if (item.action) item.action();
+            });
+            contextMenu.appendChild(btn);
+        });
+        let left = x, top = y;
+        const menuWidth = 200, menuHeight = items.length * 36 + 12;
+        if (left + menuWidth > window.innerWidth) left = window.innerWidth - menuWidth - 10;
+        if (top + menuHeight > window.innerHeight) top = window.innerHeight - menuHeight - 10;
+        contextMenu.style.left = left + 'px';
+        contextMenu.style.top = top + 'px';
+        contextMenu.style.display = 'block';
+    }
+
+    function hideContextMenu() {
+        if (contextMenu) contextMenu.style.display = 'none';
+    }
+
+    document.addEventListener('click', function(e) {
+        if (contextMenu && contextMenu.style.display === 'block') {
+            if (!contextMenu.contains(e.target)) {
+                hideContextMenu();
+            }
+        }
+    });
+
+    // ==================== 右键菜单操作函数 ====================
+    function copyUrl(url) {
+        navigator.clipboard.writeText(url).then(() => {
+        }).catch(() => {
+            showMessage(t('msgCopyFailed') || '⚠️ 复制失败', true);
+        });
+    }
+
+    function editCardById(id) {
+        const allItems = getList();
+        const item = allItems.find(v => String(v.id) === String(id));
+        if (!item) { showMessage(t('msgCardNotExist'), true); return; }
+        currentEditId = id;
+        document.getElementById('editTargetName').innerText = item.name;
+        document.getElementById('editName').value = item.name;
+        document.getElementById('editUrl').value = item.url || '';
+        const urlGroup = document.getElementById('editUrlGroup');
+        if (urlGroup) {
+            urlGroup.style.display = isFolder(item) ? 'none' : 'block';
+        }
+        document.getElementById('editModal').style.display = 'flex';
+        if (editFormAbortController) {
+            editFormAbortController.abort();
+            editFormAbortController = null;
+        }
+        editFormAbortController = new AbortController();
+        setupEditFormValidation(editFormAbortController.signal);
+    }
+
+    function deleteCardWithConfirm(id) {
+        const allItems = getList();
+        const item = allItems.find(v => String(v.id) === String(id));
+        if (!item) return;
+        const isFolderItem = isFolder(item);
+        const msg = isFolderItem ? t('msgDeleteFolderConfirm') : t('msgDeleteSingleConfirm');
+        showConfirm(t('confirmDelete'), msg, function() {
+            deleteItems([id]);
+            refreshList();
+            if (deleteMode) deactivateDeleteMode();
+            if (editMode) deactivateEditMode();
+        });
+    }
+
+    function showFolderPicker(callback, excludeIds = []) {
+        const allItems = getList();
+        const folders = allItems.filter(item => isFolder(item) && !excludeIds.includes(String(item.id)));
+        if (folders.length === 0) {
+            showMessage(t('msgNoFolderToMove'), true);
+            return;
+        }
+        const overlay = document.createElement('div');
+        overlay.className = 'modal';
+        overlay.style.display = 'flex';
+        overlay.style.zIndex = '10000';
+        const content = document.createElement('div');
+        content.className = 'modal-content';
+        content.style.maxWidth = '400px';
+        content.innerHTML = `
+            <div class="modal-header"><h3>${t('selectFolder')}</h3></div>
+            <div class="modal-body">
+                <div class="input-group">
+                    <label>${t('targetFolder')}</label>
+                    <select id="folderSelect" class="folder-select">
+                        ${folders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('')}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn cancel-btn" id="folderPickerCancel">${t('cancel')}</button>
+                <button class="modal-btn confirm-btn" id="folderPickerConfirm">${t('confirm')}</button>
+            </div>
+        `;
+        overlay.appendChild(content);
+        document.body.appendChild(overlay);
+        const cancelBtn = content.querySelector('#folderPickerCancel');
+        const confirmBtn = content.querySelector('#folderPickerConfirm');
+        const select = content.querySelector('#folderSelect');
+        const close = () => { overlay.remove(); };
+        cancelBtn.addEventListener('click', close);
+        confirmBtn.addEventListener('click', () => {
+            const selectedId = select.value;
+            if (selectedId) {
+                callback(selectedId);
+            }
+            close();
+        });
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) close();
+        });
+    }
+
+    function moveCardToFolder(id) {
+        const allItems = getList();
+        const card = allItems.find(v => String(v.id) === String(id));
+        if (!card || isFolder(card)) return;
+        const exclude = [];
+        if (card.parentId) exclude.push(String(card.parentId));
+        showFolderPicker(function(targetId) {
+            if (!targetId) return;
+            if (String(targetId) === String(card.parentId)) {
+                showMessage(t('msgAlreadyInTarget'), false);
+                return;
+            }
+            const target = allItems.find(v => String(v.id) === String(targetId));
+            if (!target || !isFolder(target)) {
+                showMessage(t('msgTargetNotFolder'), true);
+                return;
+            }
+            const updated = { ...card, parentId: String(targetId) };
+            editItem(updated);
+            refreshList();
+        }, exclude);
+    }
+
+    function moveCardOutOfFolder(id) {
+        const allItems = getList();
+        const card = allItems.find(v => String(v.id) === String(id));
+        if (!card || isFolder(card)) {
+            showMessage(t('msgCardNotExist'), true);
+            return;
+        }
+        if (!card.parentId) {
+            showMessage(t('msgAlreadyInRoot'), false);
+            return;
+        }
+        const parentId = card.parentId;
+        showConfirm(t('moveOutConfirmTitle'), t('msgMoveOutConfirm', { name: escapeHtml(card.name) }), function() {
+            const list = getList();
+            const idx = list.findIndex(v => String(v.id) === String(id));
+            if (idx === -1) {
+                showMessage(t('msgCardNotExist'), true);
+                return;
+            }
+            const updated = { ...list[idx] };
+            delete updated.parentId;
+            list.splice(idx, 1);
+            list.push(updated);
+            if (saveList(list)) {
+                if (currentFolderId !== null && String(currentFolderId) === String(parentId)) {
+                    navigateToRoot();
+                } else {
+                    refreshList();
+                }
+                setTimeout(() => refreshList(), 50);
+            } else {
+                showMessage(t('msgMoveOutFailed'), true);
+            }
+        });
+    }
+
+    function getContextMenuItems(item, allItems) {
+        const isFolderItem = isFolder(item);
+        const isInFolder = currentFolderId !== null;
+        const items = [];
+        if (isFolderItem) {
+            items.push({ label: t('openFolder'), action: () => navigateToFolder(item.id) });
+            items.push({ label: t('edit'), action: () => editCardById(item.id) });
+            items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
+        } else {
+            items.push({ label: t('open'), action: () => window.open(item.url, '_blank') });
+            items.push({ label: t('copy'), action: () => copyUrl(item.url) });
+            items.push({ label: t('edit'), action: () => editCardById(item.id) });
+            items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
+            if (isInFolder) {
+                items.push({ label: t('moveOutToRoot'), action: () => moveCardOutOfFolder(item.id) });
+            } else {
+                items.push({ label: t('moveToFolder'), action: () => moveCardToFolder(item.id) });
+            }
+        }
+        return items;
+    }
+
+    // ==================== 渲染主函数 ====================
+    function refreshList(filterKeyword) {
+        const grid = document.getElementById('urlList');
+        if (!grid) return;
+        const allItems = getList();
+        // 当前目录被删除 / 被导入替换时，自动回到根目录
+        if (currentFolderId !== null) {
+            const cur = allItems.find(v => String(v.id) === String(currentFolderId));
+            if (!cur || !isFolder(cur)) currentFolderId = null;
+        }
+        const items = getCurrentItems(allItems, filterKeyword);
+        syncIconMapWithItems(allItems);
+        renderItems(items, allItems, filterKeyword);
+        updateFolderButtonText();
+        updateEmptyState();
+        updateStats();
+    }
+
+    function renderItems(items, allItems, filterKeyword) {
+        const grid = document.getElementById('urlList');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        if (items.length === 0) {
+            const emptyMsg = document.createElement('div');
+            emptyMsg.className = 'empty-msg';
+            if (filterKeyword && filterKeyword.trim() !== '') {
+                emptyMsg.innerHTML = t('searchNoResult', { keyword: escapeHtml(filterKeyword) }) || '未找到与“' + escapeHtml(filterKeyword) + '”相关的卡片';
+            } else {
+                emptyMsg.innerHTML = currentFolderId === null ? t('emptyRoot') : t('emptyFolder');
+            }
+            grid.appendChild(emptyMsg);
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+
+        for (let item of items) {
+            const isFolderItem = isFolder(item);
+            const card = document.createElement('div');
+            card.className = 'url-card' + (isFolderItem ? ' folder-card' : '');
+            card.dataset.id = String(item.id);
+            if (!isFolderItem) card.dataset.url = item.url;
+
+            let iconHtml;
+            if (isFolderItem) {
+                iconHtml = '<i class="fas fa-folder url-icon" style="color:#fbbf24;"></i>';
+            } else {
+                const iconClass = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
+                iconHtml = '<i class="' + iconClass + ' url-icon"></i>';
+            }
+
+            let innerHtml = '<div class="url-card-content">' + iconHtml + '<span class="url-name">' + escapeHtml(item.name) + '</span>';
+            if (isFolderItem) {
+                innerHtml += '<span class="folder-toggle expanded"><i class="fas fa-chevron-right"></i></span>';
+            }
+            innerHtml += '</div>';
+
+            if (isFolderItem) {
+                const childCount = getChildCount(item.id, allItems);
+                innerHtml += '<div class="folder-domain">' + t('folderCount', { count: childCount }) + '</div>';
+            } else {
+                innerHtml += '<div class="url-domain">' + escapeHtml(item.domain || extractDomain(item.url)) + '</div>';
+            }
+
+            card.innerHTML = innerHtml;
+
+            card.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const id = card.dataset.id;
+
+                if (editMode) {
+                    const found = allItems.find(v => String(v.id) === String(id));
+                    if (found) {
+                        currentEditId = found.id;
+                        const targetName = document.getElementById('editTargetName');
+                        if (targetName) targetName.innerText = found.name;
+                        const editName = document.getElementById('editName');
+                        if (editName) editName.value = found.name;
+                        const editUrl = document.getElementById('editUrl');
+                        if (editUrl) editUrl.value = found.url || '';
+                        const urlGroup = document.getElementById('editUrlGroup');
+                        const isFolderItemLocal = isFolder(found);
+                        if (urlGroup) urlGroup.style.display = isFolderItemLocal ? 'none' : 'block';
+                        const modal = document.getElementById('editModal');
+                        if (modal) modal.style.display = 'flex';
+
+                        if (editFormAbortController) {
+                            editFormAbortController.abort();
+                            editFormAbortController = null;
+                        }
+                        const nameEl = document.getElementById('editName');
+                        const urlEl = document.getElementById('editUrl');
+                        const nameErr = document.getElementById('editNameError');
+                        const urlErr = document.getElementById('editUrlError');
+                        if (nameEl) clearFieldValidation(nameEl, nameErr);
+                        if (urlEl) clearFieldValidation(urlEl, urlErr);
+                        editFormAbortController = new AbortController();
+                        setupEditFormValidation(editFormAbortController.signal);
+                    }
+                    return;
+                }
+
+                if (deleteMode) {
+                    const strId = String(id);
+                    if (selectedItems.has(strId)) {
+                        selectedItems.delete(strId);
+                        card.classList.remove('selected-for-delete');
+                    } else {
+                        selectedItems.add(strId);
+                        card.classList.add('selected-for-delete');
+                    }
+                    updateDeleteCount();
+                    return;
+                }
+
+                if (isFolderItem) {
+                    navigateToFolder(item.id);
+                } else if (item.url) {
+                    window.open(item.url, '_blank');
+                }
+            });
+
+            card.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (deleteMode || editMode) return;
+                const id = card.dataset.id;
+                const found = allItems.find(v => String(v.id) === String(id));
+                if (!found) return;
+                const menuItems = getContextMenuItems(found, allItems);
+                showContextMenu(menuItems, e.clientX, e.clientY);
+            });
+
+            fragment.appendChild(card);
+        }
+
+        grid.appendChild(fragment);
+        applyMaxColumnsSetting(getSettings().maxColumns);
+        applyRowColors();
+        updateBtnActiveState();
+    }
+
+    // ==================== 文件夹导航 ====================
+    function navigateToFolder(folderId) {
+        if (String(folderId) === String(currentFolderId)) return;
+        if (currentSearchKeyword) {
+            clearLocalSearch();
+        }
+        const allItems = getList();
+        const folder = allItems.find(v => String(v.id) === String(folderId));
+        if (!folder || !isFolder(folder)) {
+            showMessage(t('msgFolderNotExist'), true);
+            return;
+        }
+        currentFolderId = folderId;
+        updateFolderButtonText();
+        refreshList();
+    }
+
+    function navigateToRoot() {
+        if (currentSearchKeyword) {
+            clearLocalSearch();
+        }
+        currentFolderId = null;
+        updateFolderButtonText();
+        refreshList();
+    }
+
+    function navigateUp() {
+        if (currentFolderId === null) return;
+        if (currentSearchKeyword) {
+            clearLocalSearch();
+            return;
+        }
+        const allItems = getList();
+        const folder = allItems.find(v => String(v.id) === String(currentFolderId));
+        if (folder && folder.parentId) currentFolderId = folder.parentId;
+        else currentFolderId = null;
+        updateFolderButtonText();
+        refreshList();
+    }
+
+    // ==================== 添加/编辑操作 ====================
+    function openAddModal() {
+        exitAllModes();
+        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
+        if (checkboxGroup) checkboxGroup.style.display = 'none';
+        const urlGroup = document.getElementById('addUrlGroup');
+        if (urlGroup) urlGroup.style.display = 'block';
+        const checkbox = document.getElementById('addIsFolder');
+        if (checkbox) checkbox.checked = false;
+        const nameInput = document.getElementById('addName');
+        if (nameInput) nameInput.value = '';
+        const urlInput = document.getElementById('addUrl');
+        if (urlInput) urlInput.value = '';
+        const titleEl = document.querySelector('#addModal .modal-header h3');
+        if (titleEl) titleEl.textContent = t('addCard');
+        const modal = document.getElementById('addModal');
+        if (modal) modal.style.display = 'flex';
+        setTimeout(function() {
+            const input = document.getElementById('addName');
+            if (input) input.focus();
+        }, 100);
+
+        if (addFormAbortController) {
+            addFormAbortController.abort();
+            addFormAbortController = null;
+        }
+        const nameEl = document.getElementById('addName');
+        const urlEl = document.getElementById('addUrl');
+        const nameErr = document.getElementById('addNameError');
+        const urlErr = document.getElementById('addUrlError');
+        if (nameEl) clearFieldValidation(nameEl, nameErr);
+        if (urlEl) clearFieldValidation(urlEl, urlErr);
+        addFormAbortController = new AbortController();
+        setupAddFormValidation(addFormAbortController.signal);
+    }
+
+    function submitAdd() {
+        if (!validateAddForm()) return;
+
+        const nameInput = document.getElementById('addName');
+        const urlInput = document.getElementById('addUrl');
+        const checkbox = document.getElementById('addIsFolder');
+        if (!nameInput) return;
+        let name = nameInput.value.trim();
+        let url = urlInput ? urlInput.value.trim() : '';
+        const isFolderItem = checkbox ? checkbox.checked : false;
+
+        if (!name) { showMessage(t('msgEnterName'), true); nameInput.focus(); return; }
+        const newItem = { name: name, type: isFolderItem ? 'folder' : 'bookmark' };
+        if (currentFolderId !== null) newItem.parentId = String(currentFolderId);
+
+        if (!isFolderItem) {
+            if (!url) { showMessage(t('msgEnterUrl'), true); if (urlInput) urlInput.focus(); return; }
+            if (!/^https?:\/\//i.test(url)) { showMessage(t('msgInvalidUrl'), true); if (urlInput) { urlInput.focus(); urlInput.select(); } return; }
+            newItem.url = url;
+            newItem.domain = extractDomain(url);
+        }
+
+        addItem(newItem);
+        const modal = document.getElementById('addModal');
+        if (modal) modal.style.display = 'none';
+        refreshList();
+        if (nameInput) nameInput.value = '';
+        if (urlInput) urlInput.value = '';
+        if (checkbox) checkbox.checked = false;
+        exitAllModes();
+        if (addFormAbortController) {
+            addFormAbortController.abort();
+            addFormAbortController = null;
+        }
+    }
+
+    function submitEdit() {
+        if (!validateEditForm()) return;
+
+        const nameInput = document.getElementById('editName');
+        const urlInput = document.getElementById('editUrl');
+        if (!nameInput) return;
+        let newName = nameInput.value.trim();
+        let newUrl = urlInput ? urlInput.value.trim() : '';
+        if (!currentEditId) { showMessage(t('msgNoCardToEdit'), true); return; }
+        if (!newName) { showMessage(t('msgEnterNewName'), true); nameInput.focus(); return; }
+
+        const allItems = getList();
+        const existing = allItems.find(v => String(v.id) === String(currentEditId));
+        if (!existing) { showMessage(t('msgCardNotExist'), true); deactivateEditMode(); return; }
+
+        const updateData = { name: newName };
+        if (!isFolder(existing)) {
+            if (!newUrl) { showMessage(t('msgEnterNewUrl'), true); if (urlInput) urlInput.focus(); return; }
+            if (!/^https?:\/\//i.test(newUrl)) { showMessage(t('msgInvalidUrl'), true); if (urlInput) { urlInput.focus(); urlInput.select(); } return; }
+            updateData.url = newUrl;
+            updateData.domain = extractDomain(newUrl);
+        }
+
+        editItem({ id: currentEditId, ...updateData });
+        deactivateEditMode();
+        refreshList();
+        exitAllModes();
+    }
+
+    function showAddFolderModal() {
+        exitAllModes();
+        openAddModal();
+        const checkbox = document.getElementById('addIsFolder');
+        if (checkbox) checkbox.checked = true;
+        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
+        if (checkboxGroup) checkboxGroup.style.display = 'block';
+        const urlGroup = document.getElementById('addUrlGroup');
+        if (urlGroup) urlGroup.style.display = 'none';
+        const titleEl = document.querySelector('#addModal .modal-header h3');
+        if (titleEl) titleEl.textContent = t('createFolder');
+
+        const urlInput = document.getElementById('addUrl');
+        const urlErr = document.getElementById('addUrlError');
+        if (urlInput) clearFieldValidation(urlInput, urlErr);
+        if (addFormAbortController) {
+            addFormAbortController.abort();
+            addFormAbortController = null;
+        }
+        addFormAbortController = new AbortController();
+        setupAddFormValidation(addFormAbortController.signal);
+    }
+
+    // ==================== 表单验证函数 ====================
+    function createErrorElement(input, id) {
+        let error = document.getElementById(id);
+        if (error) error.remove();
+        error = document.createElement('div');
+        error.id = id;
+        error.className = 'input-error';
+        input.parentNode.appendChild(error);
+        return error;
+    }
+
+    function setFieldValid(input, errorEl) {
+        input.style.borderColor = '#22c55e';
+        input.style.boxShadow = '0 0 0 2px rgba(34, 197, 94, 0.15)';
+        if (errorEl) {
+            errorEl.style.display = 'none';
+            errorEl.textContent = '';
+        }
+    }
+
+    function setFieldError(input, errorEl, message) {
+        input.style.borderColor = '#ef4444';
+        input.style.boxShadow = '0 0 0 2px rgba(239, 68, 68, 0.15)';
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+        }
+    }
+
+    function clearFieldValidation(input, errorEl) {
+        input.style.borderColor = '';
+        input.style.boxShadow = '';
+        if (errorEl) {
+            errorEl.style.display = 'none';
+            errorEl.textContent = '';
+        }
+    }
+
+    function setupAddFormValidation(signal) {
+        const nameInput = document.getElementById('addName');
+        const urlInput = document.getElementById('addUrl');
+        const checkbox = document.getElementById('addIsFolder');
+        if (!nameInput || !urlInput) return;
+
+        const nameError = createErrorElement(nameInput, 'addNameError');
+        const urlError = createErrorElement(urlInput, 'addUrlError');
+
+        clearFieldValidation(nameInput, nameError);
+        clearFieldValidation(urlInput, urlError);
+
+        function validateName() {
+            const val = nameInput.value.trim();
+            if (!val) {
+                setFieldError(nameInput, nameError, t('msgEnterName'));
+                return false;
+            }
+            setFieldValid(nameInput, nameError);
+            return true;
+        }
+
+        function validateUrl() {
+            const isFolderMode = checkbox && checkbox.checked;
+            if (isFolderMode) {
+                clearFieldValidation(urlInput, urlError);
+                return true;
+            }
+            const val = urlInput.value.trim();
+            if (!val) {
+                setFieldError(urlInput, urlError, t('msgEnterUrl'));
+                return false;
+            }
+            if (!/^https?:\/\//i.test(val)) {
+                setFieldError(urlInput, urlError, t('msgInvalidUrl'));
+                return false;
+            }
+            setFieldValid(urlInput, urlError);
+            return true;
+        }
+
+        function validateAll() {
+            const nameOk = validateName();
+            const urlOk = validateUrl();
+            return nameOk && urlOk;
+        }
+
+        nameInput.addEventListener('input', validateName, { signal });
+        nameInput.addEventListener('blur', validateName, { signal });
+        urlInput.addEventListener('input', validateUrl, { signal });
+        urlInput.addEventListener('blur', validateUrl, { signal });
+
+        if (checkbox) {
+            checkbox.addEventListener('change', function() {
+                const isFolder = this.checked;
+                const urlGroup = document.getElementById('addUrlGroup');
+                if (urlGroup) {
+                    urlGroup.style.display = isFolder ? 'none' : 'block';
+                }
+                if (isFolder) {
+                    clearFieldValidation(urlInput, urlError);
+                } else {
+                    validateUrl();
+                }
+            }, { signal });
+        }
+
+        nameInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (validateAll()) submitAdd();
+            }
+        }, { signal });
+
+        urlInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (validateAll()) submitAdd();
+            }
+        }, { signal });
+
+        window.__addFormValidators = { validateAll, validateName, validateUrl };
+    }
+
+    function setupEditFormValidation(signal) {
+        const nameInput = document.getElementById('editName');
+        const urlInput = document.getElementById('editUrl');
+        const urlGroup = document.getElementById('editUrlGroup');
+        if (!nameInput || !urlInput) return;
+
+        const nameError = createErrorElement(nameInput, 'editNameError');
+        const urlError = createErrorElement(urlInput, 'editUrlError');
+
+        clearFieldValidation(nameInput, nameError);
+        clearFieldValidation(urlInput, urlError);
+
+        function isFolderMode() {
+            return urlGroup && urlGroup.style.display === 'none';
+        }
+
+        function validateName() {
+            const val = nameInput.value.trim();
+            if (!val) {
+                setFieldError(nameInput, nameError, t('msgEnterNewName'));
+                return false;
+            }
+            setFieldValid(nameInput, nameError);
+            return true;
+        }
+
+        function validateUrl() {
+            if (isFolderMode()) {
+                clearFieldValidation(urlInput, urlError);
+                return true;
+            }
+            const val = urlInput.value.trim();
+            if (!val) {
+                setFieldError(urlInput, urlError, t('msgEnterNewUrl'));
+                return false;
+            }
+            if (!/^https?:\/\//i.test(val)) {
+                setFieldError(urlInput, urlError, t('msgInvalidUrl'));
+                return false;
+            }
+            setFieldValid(urlInput, urlError);
+            return true;
+        }
+
+        function validateAll() {
+            const nameOk = validateName();
+            const urlOk = validateUrl();
+            return nameOk && urlOk;
+        }
+
+        nameInput.addEventListener('input', validateName, { signal });
+        nameInput.addEventListener('blur', validateName, { signal });
+        urlInput.addEventListener('input', validateUrl, { signal });
+        urlInput.addEventListener('blur', validateUrl, { signal });
+
+        nameInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (validateAll()) submitEdit();
+            }
+        }, { signal });
+
+        urlInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (validateAll()) submitEdit();
+            }
+        }, { signal });
+
+        window.__editFormValidators = { validateAll, validateName, validateUrl };
+    }
+
+    function validateAddForm() {
+        const validators = window.__addFormValidators;
+        if (validators && typeof validators.validateAll === 'function') {
+            return validators.validateAll();
+        }
+        const nameInput = document.getElementById('addName');
+        const urlInput = document.getElementById('addUrl');
+        const checkbox = document.getElementById('addIsFolder');
+        let valid = true;
+        if (nameInput) {
+            const val = nameInput.value.trim();
+            const err = document.getElementById('addNameError') || createErrorElement(nameInput, 'addNameError');
+            if (!val) {
+                setFieldError(nameInput, err, t('msgEnterName'));
+                valid = false;
+            } else {
+                setFieldValid(nameInput, err);
+            }
+        }
+        if (urlInput && !(checkbox && checkbox.checked)) {
+            const val = urlInput.value.trim();
+            const err = document.getElementById('addUrlError') || createErrorElement(urlInput, 'addUrlError');
+            if (!val) {
+                setFieldError(urlInput, err, t('msgEnterUrl'));
+                valid = false;
+            } else if (!/^https?:\/\//i.test(val)) {
+                setFieldError(urlInput, err, t('msgInvalidUrl'));
+                valid = false;
+            } else {
+                setFieldValid(urlInput, err);
+            }
+        }
+        return valid;
+    }
+
+    function validateEditForm() {
+        const validators = window.__editFormValidators;
+        if (validators && typeof validators.validateAll === 'function') {
+            return validators.validateAll();
+        }
+        const nameInput = document.getElementById('editName');
+        const urlInput = document.getElementById('editUrl');
+        const urlGroup = document.getElementById('editUrlGroup');
+        let valid = true;
+        if (nameInput) {
+            const val = nameInput.value.trim();
+            const err = document.getElementById('editNameError') || createErrorElement(nameInput, 'editNameError');
+            if (!val) {
+                setFieldError(nameInput, err, t('msgEnterNewName'));
+                valid = false;
+            } else {
+                setFieldValid(nameInput, err);
+            }
+        }
+        const isFolderMode = urlGroup && urlGroup.style.display === 'none';
+        if (urlInput && !isFolderMode) {
+            const val = urlInput.value.trim();
+            const err = document.getElementById('editUrlError') || createErrorElement(urlInput, 'editUrlError');
+            if (!val) {
+                setFieldError(urlInput, err, t('msgEnterNewUrl'));
+                valid = false;
+            } else if (!/^https?:\/\//i.test(val)) {
+                setFieldError(urlInput, err, t('msgInvalidUrl'));
+                valid = false;
+            } else {
+                setFieldValid(urlInput, err);
+            }
+        }
+        return valid;
+    }
+
+    // ==================== WebDAV 备份与恢复 ====================
+    function getWebdavSettings() {
+        // 不再内置任何默认凭据，用户名与应用密码只能由用户自己填写
+        const defaultSettings = { username: '', password: '' };
+        const saved = localStorage.getItem(WEBDAV_SETTINGS_KEY);
+        if (saved) {
+            try {
+                return { ...defaultSettings, ...JSON.parse(saved) };
+            } catch (e) {
+                console.warn('读取WebDAV设置失败:', e);
+                return defaultSettings;
+            }
+        }
+        return defaultSettings;
+    }
+
+    function saveWebdavSettings(settings) {
+        localStorage.setItem(WEBDAV_SETTINGS_KEY, JSON.stringify(settings));
+    }
+
+    function getWebdavConfig() {
+        const usernameInput = document.getElementById('webdavUsername');
+        const passwordInput = document.getElementById('webdavPassword');
+        const settings = getWebdavSettings();
+        return {
+            server: APP_CONFIG.WEBDAV_SERVER,
+            username: (usernameInput?.value.trim() || settings.username || ''),
+            password: (passwordInput?.value.trim() || settings.password || '')
+        };
+    }
+
+    function getAuthHeader(username, password) {
+        return 'Basic ' + btoa(username + ':' + password);
+    }
+
+    async function ensureBackupDirectory(username, password) {
+        const auth = getAuthHeader(username, password);
+        const dirUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR;
+        try {
+            const response = await fetch(dirUrl, {
+                method: 'MKCOL',
+                headers: { 'Authorization': auth }
+            });
+            if (response.status === 201 || response.status === 405 || response.status === 409) {
+                console.log('目录已就绪:', response.status);
+                return true;
+            }
+            if (response.status === 404) {
+                const rootResponse = await fetch(APP_CONFIG.WEBDAV_SERVER, {
+                    method: 'PROPFIND',
+                    headers: { 'Authorization': auth, 'Depth': '0' }
+                });
+                return rootResponse.ok;
+            }
+            return response.ok;
+        } catch (e) {
+            console.log('创建目录出错:', e.message);
+            return false;
+        }
+    }
+
+    async function uploadToNutstore(username, password, data, filename) {
+        const auth = getAuthHeader(username, password);
+        try {
+            await ensureBackupDirectory(username, password);
+            const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
+            const response = await fetch(fileUrl, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': auth,
+                    'Content-Type': 'application/json'
+                },
+                body: data
+            });
+            if (response.ok || response.status === 201 || response.status === 204) {
+                return { success: true };
+            }
+            if (response.status === 404) {
+                const createResponse = await fetch(fileUrl, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': auth,
+                        'Content-Type': 'application/octet-stream',
+                        'Content-Length': '0'
+                    },
+                    body: ''
+                });
+                if (createResponse.ok || createResponse.status === 201 || createResponse.status === 204) {
+                    const writeResponse = await fetch(fileUrl, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': auth,
+                            'Content-Type': 'application/json'
+                        },
+                        body: data
+                    });
+                    if (writeResponse.ok || writeResponse.status === 201 || writeResponse.status === 204) {
+                        return { success: true };
+                    }
+                }
+            }
+            return { success: false, status: response.status };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    }
+
+    async function downloadFromNutstore(username, password, filename) {
+        const auth = getAuthHeader(username, password);
+        const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
+        try {
+            const response = await fetch(fileUrl, {
+                method: 'GET',
+                headers: { 'Authorization': auth }
+            });
+            if (response.ok) {
+                const data = await response.json();
+                return { success: true, data: data };
+            }
+            return { success: false, status: response.status };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    }
+
+    async function testWebdavConnection() {
+        const config = getWebdavConfig();
+        const { username, password } = config;
+        if (!username || !password) {
+            showMessage(t('webdavMsgMissingConfig'), true);
+            return false;
+        }
+        try {
+            const auth = getAuthHeader(username, password);
+            const response = await fetch(APP_CONFIG.WEBDAV_SERVER, {
+                method: 'PROPFIND',
+                headers: { 'Authorization': auth, 'Depth': '0' }
+            });
+            if (response.ok) {
+                const dirTest = await ensureBackupDirectory(username, password);
+                saveWebdavSettings({ username, password });
+                const uInput = document.getElementById('webdavUsername');
+                const pInput = document.getElementById('webdavPassword');
+                if (uInput) uInput.value = username;
+                if (pInput) pInput.value = password;
+                if (dirTest) {
+                    showMessage(t('webdavMsgTestSuccess') + ' ' + t('webdavMsgDirReady'), false);
+                } else {
+                    showMessage(t('webdavMsgTestSuccess') + ' ' + t('webdavMsgDirWarning'), false);
+                }
+                return true;
+            } else {
+                showMessage(t('webdavMsgTestFailed') + ' (HTTP ' + response.status + ')', true);
+                return false;
+            }
+        } catch (e) {
+            console.error('测试错误:', e);
+            showMessage(t('webdavMsgTestError') + ': ' + e.message, true);
+            return false;
+        }
+    }
+
+    async function webdavBackup() {
+        const config = getWebdavConfig();
+        const { username, password } = config;
+        if (!username || !password) {
+            showMessage(t('webdavMsgMissingConfig'), true);
+            return;
+        }
+        const list = getList();
+        if (list.length === 0) {
+            showMessage(t('webdavMsgNoData'), true);
+            return;
+        }
+        const backupData = {
+            version: APP_CONFIG.version,
+            timestamp: new Date().toISOString(),
+            totalItems: list.length,
+            data: list
+        };
+        const dataStr = JSON.stringify(backupData, null, 2);
+        showMessage(t('webdavMsgUploading'), false);
+        const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.BACKUP_FILE_NAME);
+        if (result.success) {
+            showMessage(t('webdavMsgBackupSuccess', { count: list.length }), false);
+        } else {
+            let errorMsg = t('webdavMsgBackupFailed');
+            if (result.status === 404) errorMsg += '\n' + t('webdavMsgErrorNoWritePermission');
+            else if (result.status === 401) errorMsg += '\n' + t('webdavMsgErrorWrongPassword');
+            else if (result.status === 409) errorMsg += '\n' + t('webdavMsgErrorConflict');
+            else if (result.error) errorMsg += '\n' + result.error;
+            showMessage(errorMsg, true);
+            console.error('备份失败:', result);
+        }
+    }
+
+    async function webdavRestore() {
+        const config = getWebdavConfig();
+        const { username, password } = config;
+        if (!username || !password) {
+            showMessage(t('webdavMsgMissingConfig'), true);
+            return;
+        }
+        showMessage(t('webdavMsgDownloading'), false);
+        // 先读手动备份，读不到再回退到每日自动备份
+        let result = await downloadFromNutstore(username, password, APP_CONFIG.BACKUP_FILE_NAME);
+        if (!result.success) {
+            result = await downloadFromNutstore(username, password, APP_CONFIG.AUTO_BACKUP_FILE_NAME);
+        }
+        if (!result.success) {
+            let errorMsg = t('webdavMsgNoBackup');
+            if (result.status === 404) errorMsg += '\n' + t('webdavMsgNoBackupHint');
+            else if (result.error) errorMsg += '\n' + result.error;
+            showMessage(errorMsg, true);
+            return;
+        }
+
+        const backupData = result.data;
+        let data;
+        let totalCount = 0;
+        let backupInfo = '';
+        if (Array.isArray(backupData)) {
+            data = backupData;
+            totalCount = data.length;
+        } else if (backupData.data && Array.isArray(backupData.data)) {
+            data = backupData.data;
+            totalCount = backupData.totalItems || data.length;
+            if (backupData.timestamp) {
+                backupInfo += '<br>📅 ' + t('webdavBackupTime') + ': ' + new Date(backupData.timestamp).toLocaleString();
+            }
+            if (backupData.version) {
+                backupInfo += '<br>📦 ' + t('webdavVersion') + ': ' + backupData.version;
+            }
+        } else {
+            showMessage(t('webdavMsgInvalidData'), true);
+            return;
+        }
+
+        if (data.length === 0) {
+            showMessage(t('webdavMsgNoValidData'), true);
+            return;
+        }
+
+        const validData = sanitizeItems(data);
+
+        if (validData.length > 0) {
+            const confirmMsg = t('webdavMsgRestoreConfirm', { count: validData.length }) + backupInfo;
+            showConfirm(
+                t('confirm') || '确认',
+                confirmMsg,
+                function() {
+                    clearIconMap();
+                    saveList(validData);
+                    currentFolderId = null;
+                    currentSearchKeyword = '';
+                    refreshList();
+                    showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }), false);
+                }
+            );
+        } else {
+            showMessage(t('webdavMsgNoValidData'), true);
+        }
+    }
+
+    function bindWebdavEvents() {
+        const backupBtn = document.getElementById('webdavBackupBtn');
+        const restoreBtn = document.getElementById('webdavRestoreBtn');
+        const testBtn = document.getElementById('webdavTestBtn');
+        const usernameInput = document.getElementById('webdavUsername');
+        const passwordInput = document.getElementById('webdavPassword');
+        if (!backupBtn || !restoreBtn || !testBtn || !usernameInput || !passwordInput) return;
+
+        const settings = getWebdavSettings();
+        usernameInput.value = settings.username || '';
+        passwordInput.value = settings.password || '';
+
+        let saveTimer = null;
+        function autoSaveWebdavSettings() {
+            if (saveTimer) clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                const s = {
+                    username: usernameInput?.value.trim() || '',
+                    password: passwordInput?.value.trim() || ''
+                };
+                if (s.username && s.password) saveWebdavSettings(s);
+                saveTimer = null;
+            }, 800);
+        }
+        usernameInput.addEventListener('input', autoSaveWebdavSettings);
+        passwordInput.addEventListener('input', autoSaveWebdavSettings);
+
+        backupBtn.addEventListener('click', webdavBackup);
+        restoreBtn.addEventListener('click', webdavRestore);
+        testBtn.addEventListener('click', testWebdavConnection);
+    }
+
+    // ==================== 设置事件绑定 ====================
+    function bindSettingsEvents() {
+        const settingsBtn = document.getElementById('settingsBtn');
+        const closeBtn = document.getElementById('closeSettingsBtn');
+        const exportBtn = document.getElementById('settingsExportBtn');
+        const importBtn = document.getElementById('settingsImportBtn');
+        const maxColSlider = document.getElementById('maxColumnsSlider');
+        const maxColValue = document.getElementById('maxColumnsValue');
+        const oddPicker = document.getElementById('oddColorPicker');
+        const evenPicker = document.getElementById('evenColorPicker');
+        const resetOdd = document.getElementById('resetOddColor');
+        const resetEven = document.getElementById('resetEvenColor');
+        const opacitySlider = document.getElementById('opacitySlider');
+        const opacityValue = document.getElementById('opacityValue');
+        const rowGapSlider = document.getElementById('rowGapSlider');
+        const rowGapValue = document.getElementById('rowGapValue');
+        const colGapSlider = document.getElementById('colGapSlider');
+        const colGapValue = document.getElementById('colGapValue');
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
+        const fontSizeValue = document.getElementById('fontSizeValue');
+        const langZhBtn = document.getElementById('langZhBtn');
+        const langEnBtn = document.getElementById('langEnBtn');
+        const resetBgBtn = document.getElementById('resetBgBtn');
+        const applyBgBtn = document.getElementById('applyBgBtn');
+        const bgImageUpload = document.getElementById('bgImageUpload');
+        const uploadFileBtn = document.getElementById('uploadFileBtn');
+        const selectedFileName = document.getElementById('selectedFileName');
+
+        if (uploadFileBtn && bgImageUpload) {
+            uploadFileBtn.addEventListener('click', function() { bgImageUpload.click(); });
+        }
+        if (bgImageUpload && selectedFileName) {
+            bgImageUpload.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) { selectedFileName.value = file.name; }
+                else { selectedFileName.value = ''; }
+            });
+        }
+
+        function openModal() {
+            const settings = getSettings();
+            if (maxColSlider) maxColSlider.value = settings.maxColumns;
+            if (maxColValue) maxColValue.innerText = settings.maxColumns;
+            if (opacitySlider) opacitySlider.value = settings.opacity;
+            if (opacityValue) opacityValue.innerText = settings.opacity + '%';
+            if (oddPicker) oddPicker.value = settings.oddColor;
+            if (evenPicker) evenPicker.value = settings.evenColor;
+            if (rowGapSlider) rowGapSlider.value = settings.rowGap || DEFAULT_ROW_GAP;
+            if (rowGapValue) rowGapValue.innerText = (settings.rowGap || DEFAULT_ROW_GAP).toFixed(1) + 'px';
+            if (colGapSlider) colGapSlider.value = settings.colGap || DEFAULT_COL_GAP;
+            if (colGapValue) colGapValue.innerText = (settings.colGap || DEFAULT_COL_GAP).toFixed(1) + 'px';
+            if (fontSizeSlider) fontSizeSlider.value = settings.fontSize || DEFAULT_FONT_SIZE;
+            if (fontSizeValue) fontSizeValue.innerText = (settings.fontSize || DEFAULT_FONT_SIZE).toFixed(1) + 'rem';
+            updateLangButtons();
+            const modal = document.getElementById('settingsModal');
+            if (modal) modal.style.display = 'flex';
+        }
+
+        if (settingsBtn) settingsBtn.addEventListener('click', function() { exitAllModes(); openModal(); });
+        if (closeBtn) closeBtn.addEventListener('click', function() {
+            const modal = document.getElementById('settingsModal');
+            if (modal) modal.style.display = 'none';
+        });
+
+        window.addEventListener('click', function(e) {
+            const settingsModal = document.getElementById('settingsModal');
+            const aboutModal = document.getElementById('aboutModal');
+            const addModal = document.getElementById('addModal');
+            const editModal = document.getElementById('editModal');
+            const batchDeleteModal = document.getElementById('batchDeleteModal');
+            const confirmModal = document.getElementById('confirmModal');
+            const messageModal = document.getElementById('messageModal');
+            const suggestions = document.getElementById('searchSuggestions');
+            if (e.target === settingsModal) { if (settingsModal) settingsModal.style.display = 'none'; }
+            if (e.target === aboutModal) { if (aboutModal) aboutModal.style.display = 'none'; }
+            if (e.target === addModal) { if (addModal) addModal.style.display = 'none'; }
+            if (e.target === editModal) deactivateEditMode();
+            if (e.target === batchDeleteModal) { if (batchDeleteModal) batchDeleteModal.style.display = 'none'; }
+            if (e.target === confirmModal) hideConfirm();
+            if (e.target === messageModal) closeMessage();
+            if (suggestions && !suggestions.contains(e.target) && !e.target.closest('.search-wrapper')) {
+                closeSuggestions();
+            }
+        });
+
+        if (exportBtn) {
+            exportBtn.addEventListener('click', function() {
+                const list = getList();
+                if (list.length === 0) { showMessage(t('msgNoDataToExport'), true); return; }
+                exportData();
+                const modal = document.getElementById('settingsModal');
+                if (modal) modal.style.display = 'none';
+            });
+        }
+        if (importBtn) {
+            importBtn.addEventListener('click', function() {
+                importData();
+                const modal = document.getElementById('settingsModal');
+                if (modal) modal.style.display = 'none';
+            });
+        }
+        if (maxColSlider) {
+            maxColSlider.addEventListener('input', function(e) {
+                const val = parseInt(e.target.value, 10);
+                if (maxColValue) maxColValue.innerText = val;
+                updateSetting('maxColumns', val, null);
+            });
+        }
+        if (opacitySlider) {
+            opacitySlider.addEventListener('input', function(e) {
+                const val = parseInt(e.target.value, 10);
+                if (opacityValue) opacityValue.innerText = val + '%';
+                updateSetting('opacity', val, null);
+            });
+        }
+        if (fontSizeSlider) {
+            fontSizeSlider.addEventListener('input', function(e) {
+                const val = parseFloat(e.target.value);
+                if (fontSizeValue) fontSizeValue.innerText = val.toFixed(1) + 'rem';
+                updateSetting('fontSize', val, null);
+            });
+        }
+        if (rowGapSlider) {
+            rowGapSlider.addEventListener('input', function(e) {
+                const val = parseFloat(e.target.value);
+                if (rowGapValue) rowGapValue.innerText = val.toFixed(1) + 'px';
+                updateSetting('rowGap', val, null);
+            });
+        }
+        if (colGapSlider) {
+            colGapSlider.addEventListener('input', function(e) {
+                const val = parseFloat(e.target.value);
+                if (colGapValue) colGapValue.innerText = val.toFixed(1) + 'px';
+                updateSetting('colGap', val, null);
+            });
+        }
+        if (oddPicker) {
+            oddPicker.addEventListener('input', function(e) {
+                const settings = getSettings();
+                settings.oddColor = e.target.value;
+                saveSettings(settings);
+                applyRowColors();
+            });
+        }
+        if (evenPicker) {
+            evenPicker.addEventListener('input', function(e) {
+                const settings = getSettings();
+                settings.evenColor = e.target.value;
+                saveSettings(settings);
+                applyRowColors();
+            });
+        }
+        if (resetOdd) {
+            resetOdd.addEventListener('click', function() {
+                if (oddPicker) oddPicker.value = DEFAULT_ODD_COLOR;
+                const settings = getSettings();
+                settings.oddColor = DEFAULT_ODD_COLOR;
+                saveSettings(settings);
+                applyRowColors();
+            });
+        }
+        if (resetEven) {
+            resetEven.addEventListener('click', function() {
+                if (evenPicker) evenPicker.value = DEFAULT_EVEN_COLOR;
+                const settings = getSettings();
+                settings.evenColor = DEFAULT_EVEN_COLOR;
+                saveSettings(settings);
+                applyRowColors();
+            });
+        }
+        if (langZhBtn) langZhBtn.addEventListener('click', function() { setLang('zh'); });
+        if (langEnBtn) langEnBtn.addEventListener('click', function() { setLang('en'); });
+        if (resetBgBtn) {
+            resetBgBtn.addEventListener('click', function() {
+                saveBgSettings({ bgImage: '' });
+                const upload = document.getElementById('bgImageUpload');
+                if (upload) upload.value = '';
+                const fileName = document.getElementById('selectedFileName');
+                if (fileName) { fileName.value = ''; }
+                applyBackground();
+            });
+        }
+        if (applyBgBtn && bgImageUpload) {
+            applyBgBtn.addEventListener('click', function() {
+                const file = bgImageUpload.files[0];
+                if (!file) { showMessage(t('msgSelectImage'), true); return; }
+                uploadBackgroundImage(file);
+            });
+        }
+    }
+
+    // ==================== 数据导入导出 ====================
+    function exportData() {
+        const list = getList();
+        const dataStr = JSON.stringify(list, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const now = new Date();
+        const dateStr = now.getFullYear() +
+            (now.getMonth() + 1).toString().padStart(2, '0') +
+            now.getDate().toString().padStart(2, '0');
+        const prefix = currentLang === 'zh' ? '灵动导航' : 'LingDong_Navigation';
+        a.download = prefix + dateStr + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showMessage(t('msgExportSuccess', { count: list.length }), false);
+    }
+
+    function importData() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json';
+        input.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.addEventListener('load', function(evt) {
+                let data;
+                try {
+                    data = JSON.parse(evt.target.result);
+                } catch (err) {
+                    showMessage(t('msgImportJsonError'), true);
+                    return;
+                }
+                if (!Array.isArray(data)) {
+                    showMessage(t('msgImportInvalidFormat'), true);
+                    return;
+                }
+                const validData = sanitizeItems(data);
+                if (validData.length === 0) {
+                    showMessage(t('msgImportNoValidData'), true);
+                    return;
+                }
+                // 覆盖式导入必须先确认，避免误覆盖既有数据
+                showConfirm(t('importConfirmTitle'), t('importConfirmText', { count: validData.length }), function() {
+                    clearIconMap();
+                    saveList(validData);
+                    currentFolderId = null;
+                    currentSearchKeyword = '';
+                    refreshList();
+                    showMessage(t('msgImportSuccess', { count: validData.length }), false);
+                });
+            });
+            reader.readAsText(file);
+        });
+        input.click();
+    }
+
+    // 统一清洗导入 / 云端恢复的数据：补 id、去重、纠正无效 parentId
+    function sanitizeItems(data) {
+        const list = Array.isArray(data) ? data : [];
+        const seen = new Set();
+        const cleaned = [];
+        list.forEach(function(item) {
+            if (!item || typeof item !== 'object') return;
+            const name = typeof item.name === 'string' ? item.name.trim() : '';
+            if (!name) return;
+            const type = item.type === 'folder' ? 'folder' : 'bookmark';
+            const id = (item.id === undefined || item.id === null || item.id === '') ? String(generateId()) : String(item.id);
+            if (seen.has(id)) return;
+            seen.add(id);
+            const out = { id: id, name: name, type: type };
+            if (type === 'bookmark') {
+                const url = typeof item.url === 'string' ? item.url.trim() : '';
+                out.url = url;
+                out.domain = item.domain ? String(item.domain) : extractDomain(url);
+            }
+            if (item.parentId !== undefined && item.parentId !== null && String(item.parentId) !== '') {
+                out.parentId = String(item.parentId);
+            }
+            cleaned.push(out);
+        });
+        const folderIds = new Set(cleaned.filter(function(v) { return v.type === 'folder'; }).map(function(v) { return v.id; }));
+        cleaned.forEach(function(item) {
+            if (item.parentId && (!folderIds.has(item.parentId) || item.parentId === item.id)) {
+                delete item.parentId;
+            }
+        });
+        return cleaned;
+    }
+
+    function uploadBackgroundImage(file) {
+        const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+        if (!validTypes.includes(file.type)) {
+            showMessage(t('msgInvalidImageType', { type: file.type }), true);
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            showMessage(t('msgImageTooLarge', { size: (file.size / 1024 / 1024).toFixed(2) }), true);
+            return;
+        }
+        const reader = new FileReader();
+        reader.addEventListener('load', function(e) {
+            if (saveBgSettings({ bgImage: e.target.result })) {
+                applyBackground();
+                showMessage(t('msgBgApplySuccess'), false);
+            } else {
+                showMessage(t('msgBgStoreFailed'), true);
+            }
+        });
+        reader.addEventListener('error', function() {
+            showMessage(t('msgImageReadError'), true);
+        });
+        reader.readAsDataURL(file);
+    }
+
+    // ==================== 搜索功能（增强） ====================
+    function initSearchEngine() {
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const searchClearBtn = document.getElementById('searchClearBtn');
+        const engineBtns = document.querySelectorAll('.engine-btn');
+        const suggestionsContainer = document.getElementById('searchSuggestions');
+        let currentEngine = null;
+
+        loadSearchHistory();
+
+        function updateLocalSearchMode() {
+            localSearchMode = (currentEngine === null);
+            updateSearchPlaceholder();
+            if (!localSearchMode) {
+                if (currentSearchKeyword) {
+                    clearLocalSearch();
+                }
+                closeSuggestions();
+            } else {
+                const val = searchInput?.value.trim();
+                if (val) {
+                    performLocalSearch(val);
+                }
+            }
+        }
+
+        function switchEngine(engineId) {
+            if (currentEngine === engineId) {
+                currentEngine = null;
+                engineBtns.forEach(btn => btn.classList.remove('active'));
+                updateLocalSearchMode();
+                return;
+            }
+            currentEngine = engineId;
+            engineBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.engine === engineId);
+            });
+            updateLocalSearchMode();
+        }
+
+        function doSearch() {
+            const keyword = searchInput.value.trim();
+            if (!keyword) {
+                showMessage(t('msgEnterKeyword'), true);
+                searchInput.focus();
+                return;
+            }
+            if (localSearchMode) {
+                performLocalSearch(keyword);
+            } else {
+                const engineToUse = currentEngine || 'baidu';
+                window.open(APP_CONFIG.SEARCH_ENGINES[engineToUse].url + encodeURIComponent(keyword), '_blank');
+            }
+        }
+
+        function handleInput() {
+            const keyword = searchInput.value;
+            const wrapper = searchInput.closest('.search-wrapper');
+            if (wrapper) wrapper.classList.toggle('has-text', keyword.length > 0);
+
+            if (searchDebounceTimer) {
+                clearTimeout(searchDebounceTimer);
+                searchDebounceTimer = null;
+            }
+
+            if (!localSearchMode) {
+                closeSuggestions();
+                return;
+            }
+
+            searchDebounceTimer = setTimeout(() => {
+                searchDebounceTimer = null;
+                const kw = keyword.trim();
+                if (kw === '') {
+                    clearLocalSearch();
+                    closeSuggestions();
+                    return;
+                }
+                refreshList(kw);
+                const allItems = getList();
+                const suggestions = getSuggestions(kw, allItems);
+                showSuggestions(suggestions);
+            }, 200);
+        }
+
+        if (searchBtn) {
+            searchBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                doSearch();
+            });
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', handleInput);
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    doSearch();
+                    closeSuggestions();
+                }
+                if (e.key === 'Escape') {
+                    closeSuggestions();
+                    if (currentSearchKeyword) {
+                        clearLocalSearch();
+                    }
+                }
+            });
+            searchInput.addEventListener('focus', function() {
+                if (localSearchMode && searchInput.value.trim()) {
+                    const allItems = getList();
+                    const suggestions = getSuggestions(searchInput.value, allItems);
+                    showSuggestions(suggestions);
+                } else if (localSearchMode && !searchInput.value) {
+                    const suggestions = getSuggestions('', getList());
+                    showSuggestions(suggestions);
+                }
+            });
+            searchInput.addEventListener('blur', function() {
+                setTimeout(closeSuggestions, 200);
+            });
+        }
+
+        if (searchClearBtn) {
+            searchClearBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                clearLocalSearch();
+                if (searchInput) searchInput.focus();
+            });
+        }
+
+        engineBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                const engine = btn.dataset.engine;
+                if (engine && APP_CONFIG.SEARCH_ENGINES[engine]) {
+                    switchEngine(engine);
+                }
+            });
+        });
+
+        currentEngine = null;
+        engineBtns.forEach(btn => btn.classList.remove('active'));
+        localSearchMode = true;
+        updateSearchPlaceholder();
+        if (searchInput && searchInput.value.trim()) {
+            refreshList(searchInput.value.trim());
+        }
+
+        document.addEventListener('click', function(e) {
+            if (suggestionsContainer && !suggestionsContainer.contains(e.target) && !e.target.closest('.search-wrapper')) {
+                closeSuggestions();
+            }
+        });
+    }
+
+    // ==================== 关于事件 ====================
+    function bindAboutEvents() {
+        const aboutBtn = document.getElementById('aboutBtn');
+        const closeAboutBtn = document.getElementById('closeAboutBtn');
+        if (aboutBtn) {
+            aboutBtn.addEventListener('click', function() {
+                exitAllModes();
+                const modal = document.getElementById('aboutModal');
+                if (modal) modal.style.display = 'flex';
+            });
+        }
+        if (closeAboutBtn) {
+            closeAboutBtn.addEventListener('click', function() {
+                const modal = document.getElementById('aboutModal');
+                if (modal) modal.style.display = 'none';
+            });
+        }
+    }
+
+    // ==================== README 页面专用功能 ====================
+    function initReadmeBackToTop() {
+        const backToTopBtn = document.getElementById('backToTop');
+        if (!backToTopBtn) return;
+        window.addEventListener('scroll', function() {
+            if (window.scrollY > 300) {
+                backToTopBtn.classList.add('visible');
+            } else {
+                backToTopBtn.classList.remove('visible');
+            }
+        });
+        backToTopBtn.addEventListener('click', function() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
+
+    function initReadmeLangToggle() {
+        const zhBtn = document.getElementById('langZhBtn');
+        const enBtn = document.getElementById('langEnBtn');
+        if (zhBtn && enBtn) {
+            zhBtn.addEventListener('click', function() { setLang('zh'); });
+            enBtn.addEventListener('click', function() { setLang('en'); });
+            updateLangButtons();
+        }
+    }
+
+    // ==================== 核心事件绑定 ====================
+    function bindCoreEvents() {
+        const addBtn = document.getElementById('ctrlAddBtn');
+        if (addBtn) addBtn.addEventListener('click', openAddModal);
+
+        const confirmAdd = document.getElementById('confirmAddBtn');
+        if (confirmAdd) confirmAdd.addEventListener('click', submitAdd);
+
+        const cancelAdd = document.getElementById('cancelAddBtn');
+        if (cancelAdd) {
+            cancelAdd.addEventListener('click', function() {
+                const modal = document.getElementById('addModal');
+                if (modal) modal.style.display = 'none';
+                if (addFormAbortController) {
+                    addFormAbortController.abort();
+                    addFormAbortController = null;
+                }
+            });
+        }
+
+        const confirmEdit = document.getElementById('confirmEditBtn');
+        if (confirmEdit) confirmEdit.addEventListener('click', submitEdit);
+
+        const cancelEdit = document.getElementById('cancelEditBtn');
+        if (cancelEdit) cancelEdit.addEventListener('click', function() { deactivateEditMode(); });
+
+        const editBtn = document.getElementById('ctrlEditBtn');
+        if (editBtn) {
+            editBtn.addEventListener('click', function() {
+                if (editMode) deactivateEditMode();
+                else { exitAllModes(); activateEditMode(); }
+            });
+        }
+
+        const delBtn = document.getElementById('ctrlDeleteBtn');
+        if (delBtn) {
+            delBtn.addEventListener('click', function() {
+                if (deleteMode) executeDelete();
+                else { exitAllModes(); activateDeleteMode(); }
+            });
+        }
+
+        const cancelBatch = document.getElementById('cancelBatchDeleteBtn');
+        if (cancelBatch) {
+            cancelBatch.addEventListener('click', function() {
+                const modal = document.getElementById('batchDeleteModal');
+                if (modal) modal.style.display = 'none';
+            });
+        }
+
+        const confirmBatch = document.getElementById('confirmBatchDeleteBtn');
+        if (confirmBatch) confirmBatch.addEventListener('click', confirmBatchDelete);
+
+        const closeMsg = document.getElementById('closeMessageBtn');
+        if (closeMsg) closeMsg.addEventListener('click', closeMessage);
+
+        const confirmOk = document.getElementById('confirmModalOkBtn');
+        if (confirmOk) {
+            confirmOk.addEventListener('click', function() {
+                if (confirmCallback) confirmCallback();
+                hideConfirm();
+            });
+        }
+
+        const confirmCancel = document.getElementById('confirmModalCancelBtn');
+        if (confirmCancel) {
+            confirmCancel.addEventListener('click', function() {
+                if (confirmCancelCallback) confirmCancelCallback();
+                hideConfirm();
+            });
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const addModal = document.getElementById('addModal');
+                const editModal = document.getElementById('editModal');
+                const batchDeleteModal = document.getElementById('batchDeleteModal');
+                const confirmModal = document.getElementById('confirmModal');
+                const messageModal = document.getElementById('messageModal');
+                const aboutModal = document.getElementById('aboutModal');
+                const settingsModal = document.getElementById('settingsModal');
+                const suggestions = document.getElementById('searchSuggestions');
+                if (suggestions && suggestions.classList.contains('show')) {
+                    closeSuggestions();
+                    return;
+                }
+                if (addModal && addModal.style.display === 'flex') addModal.style.display = 'none';
+                else if (editModal && editModal.style.display === 'flex') deactivateEditMode();
+                else if (batchDeleteModal && batchDeleteModal.style.display === 'flex') batchDeleteModal.style.display = 'none';
+                else if (confirmModal && confirmModal.style.display === 'flex') hideConfirm();
+                else if (messageModal && messageModal.style.display === 'flex') closeMessage();
+                else if (deleteMode) deactivateDeleteMode();
+                else if (editMode) deactivateEditMode();
+                else if (aboutModal && aboutModal.style.display === 'flex') aboutModal.style.display = 'none';
+                else if (settingsModal && settingsModal.style.display === 'flex') settingsModal.style.display = 'none';
+                else if (currentSearchKeyword) clearLocalSearch();
+            }
+            if (e.key === 'Backspace' && !e.target.closest('input') && !e.target.closest('textarea')) {
+                if (currentFolderId !== null) {
+                    e.preventDefault();
+                    navigateUp();
+                }
+            }
+        });
+
+        document.addEventListener('contextmenu', function(e) {
+            if (e.target.closest('.url-card')) return;
+            // 输入框 / 可编辑区域 / 已选中文本保留浏览器原生菜单（复制、粘贴）
+            if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+            const selection = window.getSelection ? String(window.getSelection()).trim() : '';
+            if (selection) return;
+            e.preventDefault();
+        });
+    }
+
+    // ==================== 初始化数据 ====================
+    function initData() {
+        var existing = getList();
+        if (existing.length === 0) {
+            var folder1 = generateId();
+            var folder2 = generateId();
+            saveList([
+                { id: folder1, name: '常用工具', type: 'folder' },
+                { id: generateId(), name: '百度搜索', url: 'https://www.baidu.com', domain: 'baidu.com', type: 'bookmark' },
+                { id: generateId(), name: '谷歌搜索', url: 'https://www.google.com', domain: 'google.com', type: 'bookmark' },
+                { id: generateId(), name: '今日头条', url: 'https://www.toutiao.com/', domain: 'toutiao.com', type: 'bookmark' },
+                { id: folder2, name: '开发资源', type: 'folder' },
+                { id: generateId(), name: 'GitHub', url: 'https://github.com', domain: 'github.com', type: 'bookmark', parentId: String(folder2) },
+                { id: generateId(), name: 'Stack Overflow', url: 'https://stackoverflow.com', domain: 'stackoverflow.com', type: 'bookmark', parentId: String(folder2) }
+            ]);
+        }
+    }
+
+// ==================== 启动 ====================
+function init() {
+    getLang();
+    applyLanguage();
+
+    if (document.body.classList.contains('readme-page')) {
+        initReadmeBackToTop();
+        initReadmeLangToggle();
+        return;
+    }
+
+    // localStorage 被清空时先从 chrome.storage.local 镜像恢复，再启动
+    restoreFromMirror(startApp);
+}
+
+function startApp() {
+    // 【关键】先初始化图标系统（从 localStorage 恢复映射）
+    initIconSystem();
+
+    bindCoreEvents();
+    bindSettingsEvents();
+    bindAboutEvents();
+    bindWebdavEvents();
+    initSearchEngine();
+    initData();
+    applyAllSettings();
+    applyBackground();
+    refreshList();
+    initSortable();
+
+    let resizeTimer = null;
+    window.addEventListener('resize', function() {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function() {
+            applyMaxColumnsSetting(getSettings().maxColumns);
+            applyRowColors();
+        }, 120);
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        setTimeout(function() { searchInput.focus(); }, 60);
+    }
+
+    checkAndPerformAutoBackup();
+    initStatsControl();
+    openSettingsFromHash();
+}
+
+// ==================== 扩展存储镜像（chrome.storage.local） ====================
+function mirrorSet(key, value) {
+    try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            const payload = {};
+            payload[key] = value;
+            chrome.storage.local.set(payload);
+        }
+    } catch (e) {
+        console.warn('写入扩展存储失败:', e);
+    }
+}
+
+function mirrorGetAll(callback) {
+    try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.get(null, function(data) {
+                callback(data || {});
+            });
+            return;
+        }
+    } catch (e) {
+        console.warn('读取扩展存储失败:', e);
+    }
+    callback({});
+}
+
+function restoreFromMirror(callback) {
+    if (localStorage.getItem(STORAGE_KEY)) {
+        callback();
+        return;
+    }
+    mirrorGetAll(function(data) {
+        try {
+            [STORAGE_KEY, SETTINGS_KEY].forEach(function(key) {
+                if (data[key] !== undefined && data[key] !== null && !localStorage.getItem(key)) {
+                    localStorage.setItem(key, JSON.stringify(data[key]));
+                }
+            });
+            if (data[STORAGE_KEY]) console.log('♻️ 已从扩展存储恢复书签数据');
+        } catch (e) {
+            console.warn('从扩展存储恢复失败:', e);
+        }
+        callback();
+    });
+}
+
+// popup 里的「打开设置」通过 #settings 直达
+function openSettingsFromHash() {
+    if (location.hash !== '#settings') return;
+    const btn = document.getElementById('settingsBtn');
+    if (btn) btn.click();
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+}
+
+// 确保 DOM 完全加载后再初始化
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+        init();
+    });
+} else {
+    // DOM 已就绪，直接初始化
+    init();
+}
+
+    // ==================== 每日自动备份 ====================
+    function getTodayDateStr() {
+        const now = new Date();
+        return now.getFullYear() + '-' +
+               String(now.getMonth() + 1).padStart(2, '0') + '-' +
+               String(now.getDate()).padStart(2, '0');
+    }
+
+    function getLastAutoBackupDate() {
+        try {
+            return localStorage.getItem(AUTO_BACKUP_KEY) || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function recordAutoBackupToday() {
+        try {
+            localStorage.setItem(AUTO_BACKUP_KEY, getTodayDateStr());
+        } catch (e) {
+            console.warn('记录自动备份日期失败:', e);
+        }
+    }
+
+    async function checkAndPerformAutoBackup() {
+        const today = getTodayDateStr();
+        const lastBackup = getLastAutoBackupDate();
+
+        if (lastBackup === today) {
+            console.log('📅 今天已自动备份，跳过');
+            return;
+        }
+
+        const config = getWebdavConfig();
+        const { username, password } = config;
+        if (!username || !password) {
+            console.log('⚠️ WebDAV 未配置，跳过自动备份');
+            return;
+        }
+
+        const list = getList();
+        if (list.length === 0) {
+            console.log('⚠️ 无数据可备份，跳过自动备份');
+            return;
+        }
+
+        console.log('☁️ 开始每日自动备份到坚果云...');
+
+        try {
+            const result = await performAutoBackup(username, password, list);
+            if (result.success) {
+                recordAutoBackupToday();
+                console.log('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
+            } else {
+                console.warn('⚠️ 每日自动备份失败:', result.message);
+            }
+        } catch (e) {
+            console.error('❌ 每日自动备份异常:', e);
+        }
+    }
+
+    async function performAutoBackup(username, password, list) {
+        const backupData = {
+            version: APP_CONFIG.version,
+            timestamp: new Date().toISOString(),
+            totalItems: list.length,
+            data: list,
+            autoBackup: true
+        };
+        const dataStr = JSON.stringify(backupData, null, 2);
+
+        // 自动备份写独立文件，避免覆盖用户手动备份的版本
+        const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.AUTO_BACKUP_FILE_NAME);
+
+        if (result.success) {
+            return { success: true };
+        } else {
+            let message = '备份失败';
+            if (result.status === 404) message = '无写入权限';
+            else if (result.status === 401) message = '应用密码错误';
+            else if (result.error) message = result.error;
+            return { success: false, message: message };
+        }
+    }
+})();

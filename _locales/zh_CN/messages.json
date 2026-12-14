@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "灵动导航·书签管家",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "本地版网址导航，新标签页使用，支持增删改、拖拽排序",
+    "description": "Extension description"
+  }
+}

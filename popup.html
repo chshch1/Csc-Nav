@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>灵动导航</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        width: 300px;
+        background: linear-gradient(160deg, #0f1a2d 0%, #17233b 100%);
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        padding: 16px;
+    }
+    header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .logo { font-size: 22px; line-height: 1; }
+    .titles h1 { font-size: 0.98rem; font-weight: 600; letter-spacing: .3px; }
+    .ver { font-size: 0.7rem; color: #94a3b8; }
+    .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+    .stat {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 10px;
+        padding: 8px 4px;
+        text-align: center;
+    }
+    .stat .num { display: block; font-size: 1.15rem; font-weight: 700; color: #60a5fa; }
+    .stat .lbl { display: block; font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+    .actions { display: flex; flex-direction: column; gap: 8px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+        cursor: pointer;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: rgba(255, 255, 255, 0.06);
+        color: #e2e8f0;
+        border-radius: 10px;
+        padding: 9px 10px;
+        font-size: 0.82rem;
+        font-family: inherit;
+        transition: background .18s ease, border-color .18s ease, transform .12s ease;
+    }
+    button:hover { background: rgba(96, 165, 250, 0.16); border-color: rgba(96, 165, 250, 0.5); }
+    button:active { transform: scale(0.98); }
+    button.primary {
+        background: linear-gradient(135deg, #3b82f6, #2563eb);
+        border-color: transparent;
+        font-weight: 600;
+        padding: 11px 10px;
+    }
+    button.primary:hover { background: linear-gradient(135deg, #60a5fa, #3b82f6); }
+    .hint { margin-top: 12px; font-size: 0.7rem; line-height: 1.5; color: #7c8ba1; }
+</style>
+</head>
+<body>
+    <header>
+        <span class="logo">🤝</span>
+        <div class="titles">
+            <h1 id="appName">灵动导航 · 书签管家</h1>
+            <span class="ver" id="appVersion">v2.4.0</span>
+        </div>
+    </header>
+
+    <div class="stats">
+        <div class="stat"><span class="num" id="statTotal">0</span><span class="lbl" id="lblTotal">总卡片</span></div>
+        <div class="stat"><span class="num" id="statBookmarks">0</span><span class="lbl" id="lblBookmarks">书签</span></div>
+        <div class="stat"><span class="num" id="statFolders">0</span><span class="lbl" id="lblFolders">文件夹</span></div>
+    </div>
+
+    <div class="actions">
+        <button class="primary" id="openNav">打开导航主页</button>
+        <div class="row">
+            <button id="openSettings">个性化设置</button>
+            <button id="openReadme">使用说明</button>
+        </div>
+    </div>
+
+    <p class="hint" id="hint">数据只保存在本机浏览器，可在设置中用坚果云 WebDAV 备份与恢复。</p>
+
+    <script src="popup.js"></script>
+</body>
+</html>
