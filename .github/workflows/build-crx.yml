@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # 打包和测试都在 node 24 上跑，同时消掉 runner 里 node20 动作的弃用注解
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
 
