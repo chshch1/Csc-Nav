@@ -9,12 +9,12 @@
     "128": "128x128.png"
   },
   "action": {
+    "default_title": "__MSG_extName__",
     "default_icon": {
       "16": "16x16.png",
       "48": "48x48.png",
       "128": "128x128.png"
     },
-    "default_title": "__MSG_extName__",
     "default_popup": "popup.html"
   },
   "chrome_url_overrides": {

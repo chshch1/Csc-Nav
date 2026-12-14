@@ -877,6 +877,12 @@ function deleteItems(ids) {
         if (!container) return;
         container.innerHTML = '';
         if (!suggestions || suggestions.length === 0) {
+            // 输入框为空时（例如启动自动聚焦）不要弹出空面板
+            const inputEl = document.getElementById('searchInput');
+            if (!inputEl || !inputEl.value.trim()) {
+                container.classList.remove('show');
+                return;
+            }
             const empty = document.createElement('div');
             empty.className = 'suggestion-empty';
             empty.textContent = t('searchNoSuggestion') || '无匹配';

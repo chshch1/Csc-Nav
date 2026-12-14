@@ -61,18 +61,26 @@
 
 ```
 Csc-Nav/
-├── manifest.json        # MV3 清单：接管新标签页 + 工具栏弹窗
-├── index.html           # 新标签页主界面
-├── main.js              # 主逻辑（卡片、目录、搜索、设置、WebDAV、镜像）
-├── lang.js              # zh / en 语言包
-├── style.css            # 样式（含 Toast）
-├── popup.html / popup.js# 工具栏弹窗
-├── readme.html          # 内置使用说明
-├── Sortable.min.js      # Sortable.js 1.15.0（MIT，第三方）
-├── all.min.css / webfonts/ # Font Awesome 图标
-├── bg.jpg / *.png       # 默认背景与图标
-└── _locales/            # 扩展名称与描述
+├── manifest.json          # MV3 清单：接管新标签页 + 工具栏弹窗
+├── index.html             # 新标签页主界面
+├── main.js                # 主逻辑（卡片、目录、搜索、设置、WebDAV、镜像）
+├── lang.js                # zh / en 语言包
+├── style.css              # 样式（含 Toast）
+├── popup.html / popup.js  # 工具栏弹窗
+├── readme.html            # 内置使用说明
+├── Sortable.min.js        # Sortable.js 1.15.0（MIT，第三方）
+├── all.min.css            # Font Awesome 6.4.0 样式
+├── webfonts/              # Font Awesome 字体（fa-solid / fa-brands）
+├── bg.jpg                 # 默认背景图
+├── 16x16.png / 48x48.png / 128x128.png  # 扩展图标
+└── _locales/              # 扩展名称与描述
 ```
+
+## 第三方资源
+
+- `all.min.css` + `webfonts/`：Font Awesome 6.4.0（图标字体，本地引用，不依赖 CDN，离线可用）
+- `Sortable.min.js`：Sortable.js 1.15.0（MIT）
+- `bg.jpg`：默认背景图（可在设置里换成自己的图片或恢复默认）
 
 ## 更新日志
 
