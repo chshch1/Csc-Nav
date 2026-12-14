@@ -984,6 +984,19 @@ function showMessage(msg, isError) {
     while (stack.children.length > 4) stack.removeChild(stack.firstChild);
 }
 
+// ==================== 遮罩点击判定 ====================
+// 只有在遮罩上按下、又在遮罩上松开，才算「点了遮罩」。
+// 否则在弹窗内拖选文字 / 拖滑块时把指针划到框外松开，click 的 target 会变成遮罩，
+// 弹窗就被误关了（拖选文字即自动关闭的那个 bug）。
+let backdropDownTarget = null;
+document.addEventListener('mousedown', function(e) {
+    backdropDownTarget = e.target;
+}, true);
+
+function isBackdropClick(e, overlay, downTarget) {
+    return !!overlay && e.target === overlay && downTarget === overlay;
+}
+
 function closeMessage() {
     const stack = document.getElementById('toastStack');
     if (!stack) return;
@@ -1660,8 +1673,13 @@ function clearStatsCloseTimer() {
             }
             close();
         });
+        let pickerDownOnBackdrop = false;
+        overlay.addEventListener('mousedown', (e) => {
+            pickerDownOnBackdrop = (e.target === overlay);
+        });
         overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) close();
+            if (e.target === overlay && pickerDownOnBackdrop) close();
+            pickerDownOnBackdrop = false;
         });
     }
 
@@ -2685,15 +2703,16 @@ function clearStatsCloseTimer() {
             const editModal = document.getElementById('editModal');
             const batchDeleteModal = document.getElementById('batchDeleteModal');
             const confirmModal = document.getElementById('confirmModal');
-            const messageModal = document.getElementById('messageModal');
             const suggestions = document.getElementById('searchSuggestions');
-            if (e.target === settingsModal) { if (settingsModal) settingsModal.style.display = 'none'; }
-            if (e.target === aboutModal) { if (aboutModal) aboutModal.style.display = 'none'; }
-            if (e.target === addModal) { if (addModal) addModal.style.display = 'none'; }
-            if (e.target === editModal) deactivateEditMode();
-            if (e.target === batchDeleteModal) { if (batchDeleteModal) batchDeleteModal.style.display = 'none'; }
-            if (e.target === confirmModal) hideConfirm();
-            if (e.target === messageModal) closeMessage();
+            // 按下点必须在遮罩本身，否则在弹窗里拖选文字/拖滑块滑出到遮罩上松手会误关
+            const down = backdropDownTarget;
+            backdropDownTarget = null;
+            if (isBackdropClick(e, settingsModal, down)) settingsModal.style.display = 'none';
+            if (isBackdropClick(e, aboutModal, down)) aboutModal.style.display = 'none';
+            if (isBackdropClick(e, addModal, down)) addModal.style.display = 'none';
+            if (isBackdropClick(e, editModal, down)) deactivateEditMode();
+            if (isBackdropClick(e, batchDeleteModal, down)) batchDeleteModal.style.display = 'none';
+            if (isBackdropClick(e, confirmModal, down)) hideConfirm();
             if (suggestions && !suggestions.contains(e.target) && !e.target.closest('.search-wrapper')) {
                 closeSuggestions();
             }
