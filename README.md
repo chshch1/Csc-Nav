@@ -2,7 +2,7 @@
 
 一个纯前端的 Chrome 新标签页书签导航扩展：卡片式展示网址、支持文件夹分类、拖拽排序、本地搜索、个性化外观与坚果云 WebDAV 备份。**没有后端、不联网收集数据**，所有内容都留在本机浏览器里。
 
-当前版本：**v2.4.2**（在原「灵动导航 2.3.0」基础上修复与完善）
+当前版本：**v2.5.0**（在原「灵动导航 2.3.0」基础上修复与完善）
 
 ---
 
@@ -15,9 +15,9 @@
 - **本地搜索优先**：对名称 / URL / 域名模糊匹配，200ms 防抖，下拉建议（卡片 + 历史，最多 5 条），命中高亮；点搜索引擎按钮可切换为百度 / 谷歌 / 必应 / 微信 / 头条 / 360 网页搜索
 - **右键菜单**：打开、复制链接、修改、删除、移入 / 移出文件夹
 - **个性化**：每行列数（8–16，**任何分辨率下都生效**）、卡片字号、奇偶行配色、透明度、行列间距、背景图（≤2MB）
-- **中英双语**：zh / en 各 308 条文案，切换即时生效，`readme.html?lang=en` 可直接指定
+- **中英双语**：zh / en 各 175 条文案，页面语言跟随浏览器，`index.html?lang=en` 可显式指定
 - **数据进出**：本地 JSON 导出 / 导入（导入前二次确认）、坚果云 WebDAV 手动备份与恢复、每日首次打开自动备份
-- **工具栏弹窗**：点扩展图标查看卡片统计，一键打开导航页 / 设置 / 使用说明
+- **工具栏弹窗**：点扩展图标查看卡片统计，一键打开导航页 / 个性化设置
 - **统计浮窗**：右下角悬停查看总卡片、书签、文件夹、当前目录数量
 
 ## 2.4.0 修复与完善
@@ -39,7 +39,7 @@
 | 性能 | 每次渲染都销毁重建 Sortable、重复绑定 | 网格容器只绑定一次，渲染不再重建实例 |
 | 国际化 | 缺 `webdavUsernamePlaceholder` 等 key，英文界面露出原始 key | 补齐 zh / en 全部 key，校验 295 个在用 key 无缺失 |
 | 工程 | 版本号在 manifest / JS / 语言包三处硬编码 | 页面统一取 `APP_CONFIG.version`，仅 manifest 与 `APP_CONFIG` 两处 |
-| 体验 | 点工具栏图标无任何反应 | 新增 `popup.html`：统计概览 + 打开主页 / 设置 / 说明 |
+| 体验 | 点工具栏图标无任何反应 | 新增 `popup.html`：统计概览 + 打开主页 / 设置 |
 | 体验 | 打开新标签页需手动点搜索框 | 启动后自动聚焦搜索框 |
 
 ## 安装（开发者模式）
@@ -99,41 +99,56 @@ git tag v2.4.3 && git push origin v2.4.3
 
 ## 目录结构
 
+按 Chrome 官方示例的标准扩展布局组织：清单与两个入口页面在根目录，其余按类型分目录存放。
+
 ```
 Csc-Nav/                    ← 加载扩展时选这个目录（manifest.json 在根）
-├── manifest.json           # MV3 清单：接管新标签页 + 工具栏弹窗（必须留在根）
-├── index.html              # 新标签页主界面（chrome_url_overrides 指向它，必须留在根）
+├── manifest.json           # MV3 清单：接管新标签页 + 工具栏弹窗
+├── index.html              # 新标签页主界面（chrome_url_overrides 指向它）
 ├── popup.html              # 工具栏弹窗
-├── src/                    # 项目自己的代码
+├── css/
+│   ├── style.css           # 项目样式（含 Toast、卡片网格、设置面板）
+│   └── all.min.css         # Font Awesome 6.4.0 图标字体样式
+├── js/
 │   ├── main.js             # 主逻辑（卡片、目录、搜索、设置、WebDAV、镜像）
 │   ├── lang.js             # zh / en 语言包
 │   ├── popup.js            # 弹窗逻辑
-│   └── style.css           # 样式（含 Toast）
-├── docs/
-│   └── readme.html         # 内置使用说明（设置里「关于」打开）
-├── vendor/                 # 第三方依赖
-│   ├── Sortable.min.js     # Sortable.js 1.15.0（MIT）
-│   ├── all.min.css         # Font Awesome 6.4.0
-│   └── webfonts/           # Font Awesome 字体（fa-solid / fa-brands）
-├── assets/                 # 图片资源
-│   ├── bg.jpg              # 默认背景图
-│   └── icons/              # 扩展图标 16 / 48 / 128
-├── _locales/               # 扩展名称与描述
-├── tools/pack_crx.sh       # 一键打包 crx + zip
-├── .github/workflows/      # CI：自动打包、打 tag 发 Release
+│   └── sortable.min.js     # Sortable.js 1.15.0（MIT）
+├── fonts/
+│   ├── fa-solid-900.woff2  # Font Awesome 实心图标
+│   └── fa-brands-400.woff2 # Font Awesome 品牌图标
+├── icons/
+│   ├── 16.png              # 扩展图标（工具栏 / 扩展管理页）
+│   ├── 32.png
+│   ├── 48.png
+│   └── 128.png             # 应用商店 / 安装弹窗
+├── images/
+│   └── bg.jpg              # 默认背景图
+├── _locales/               # 扩展名称与描述（zh_CN / en）
+│   ├── zh_CN/messages.json
+│   └── en/messages.json
+├── tools/pack_crx.sh       # 一键打包 crx + zip（不进 crx 包）
+├── .github/workflows/      # CI：自动打包、打 tag 发 Release（不进 crx 包）
 ├── README.md
 └── .gitignore
 ```
 
-> 为什么 `manifest.json`、`index.html` 不放进 `src/`：Chrome 要求清单在加载目录的根，且 `chrome_url_overrides.newtab`、`action.default_popup` 都按根目录的相对路径解析；把入口留在根、实现代码放 `src/`，既整洁又不用每次改清单路径。
+> 只有 `manifest.json` 必须放在加载目录的根：`chrome_url_overrides.newtab`、`action.default_popup`、`icons`、`default_icon` 都按根目录相对路径解析。`js/`、`css/`、`fonts/`、`icons/`、`images/`、`_locales/` 均为 Chrome 官方示例（chrome-extension-samples）沿用的目录名，打包时原样进 crx，不额外嵌套 `src/`、`vendor/`、`assets/` 之类的自造层级。
 
 ## 第三方资源
 
-- `all.min.css` + `webfonts/`：Font Awesome 6.4.0（图标字体，本地引用，不依赖 CDN，离线可用）
-- `Sortable.min.js`：Sortable.js 1.15.0（MIT）
-- `bg.jpg`：默认背景图（可在设置里换成自己的图片或恢复默认）
+- `css/all.min.css` + `fonts/`：Font Awesome 6.4.0（图标字体，本地引用，不依赖 CDN，离线可用；只打包 solid / brands 两个字重）
+- `js/sortable.min.js`：Sortable.js 1.15.0（MIT）
+- `images/bg.jpg`：默认背景图（可在设置里换成自己的图片或恢复默认）
 
 ## 更新日志
+
+### v2.5.0（2026-12-14）
+- 目录按 Chrome 标准扩展布局重构：`js/`（main / lang / popup / sortable）、`css/`（style / all.min）、`fonts/`（fa-solid / fa-brands）、`icons/`（16 / 32 / 48 / 128）、`images/`（bg.jpg），移除自造的 `src/`、`vendor/`、`assets/` 层级
+- 删除内置「详细使用说明」页（`docs/readme.html`）及全部入口：新标签页底部链接、「关于」弹窗链接、工具栏弹窗的「使用说明」按钮、语言包里 134×2 条 `readme*` 文案
+- manifest 补齐 32 号图标，`icons` 与 `action.default_icon` 同时声明 16 / 32 / 48 / 128
+- Font Awesome 样式表按实际存在的字体重写 `@font-face`，删掉 4 条指向缺失字体的规则（fa-regular、v4 兼容别名），只保留 solid / brands 两条字体的 6 条族声明
+- 一处视觉回归验证：图标字体、背景图、卡片网格在 1600×900 与真实扩展加载下均正常
 
 ### v2.4.2（2026-12-14）
 - 修复弹窗误关：在「修改 / 添加 / 设置」等弹窗里拖选文字、拖滑块时，指针划到弹窗外再松手会触发遮罩点击而关闭弹窗。现在要求「在遮罩上按下、也在遮罩上松开」才视为点击遮罩

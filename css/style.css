@@ -29,7 +29,7 @@
 }
 
 body {
-    background-image: url("../assets/bg.jpg");
+    background-image: url("../images/bg.jpg");
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -1152,7 +1152,7 @@ body.readme-page {
         radial-gradient(ellipse at 20% 50%, rgba(180, 50, 80, 0.25) 0%, transparent 60%),
         radial-gradient(ellipse at 80% 20%, rgba(220, 60, 100, 0.18) 0%, transparent 50%),
         radial-gradient(ellipse at 50% 80%, rgba(160, 40, 70, 0.15) 0%, transparent 50%),
-        url("../assets/bg.jpg");
+        url("../images/bg.jpg");
     background-size: cover;
     background-position: center;
     background-attachment: fixed;

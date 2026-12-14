@@ -13,7 +13,6 @@
             folders: '文件夹',
             openNav: '打开导航主页',
             openSettings: '个性化设置',
-            openReadme: '使用说明',
             hint: '数据只保存在本机浏览器，可在设置中用坚果云 WebDAV 备份与恢复。'
         },
         en: {
@@ -23,7 +22,6 @@
             folders: 'Folders',
             openNav: 'Open Navigation',
             openSettings: 'Settings',
-            openReadme: 'User Guide',
             hint: 'Data stays in this browser. Use Nutstore WebDAV in Settings to back up and restore.'
         }
     };
@@ -47,7 +45,6 @@
         document.getElementById('lblFolders').textContent = dict.folders;
         document.getElementById('openNav').textContent = dict.openNav;
         document.getElementById('openSettings').textContent = dict.openSettings;
-        document.getElementById('openReadme').textContent = dict.openReadme;
         document.getElementById('hint').textContent = dict.hint;
     }
 
@@ -96,9 +93,6 @@
     });
     document.getElementById('openSettings').addEventListener('click', function() {
         openPage('index.html#settings');
-    });
-    document.getElementById('openReadme').addEventListener('click', function() {
-        openPage('docs/readme.html');
     });
 
     applyLang();

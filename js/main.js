@@ -18,7 +18,7 @@
     const MAX_HISTORY = 10;
 
     const APP_CONFIG = {
-        version: '2.4.0',
+        version: '2.5.0',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -322,7 +322,7 @@ function syncIconMapWithItems(items) {
     const i18n = LANG_DATA;
 
     function getLang() {
-        // 支持 docs/readme.html?lang=en 这类显式指定，优先于本地保存
+        // 支持 ?lang=en 这类显式指定，优先于本地保存
         try {
             const urlLang = new URLSearchParams(location.search).get('lang');
             if (urlLang === 'zh' || urlLang === 'en') {
@@ -416,8 +416,6 @@ function applyLanguage() {
         if (appNameEl) appNameEl.textContent = t('appNameFull');
         const aboutMeta = document.querySelector('#aboutModal .about-meta');
         if (aboutMeta) aboutMeta.innerHTML = t('aboutContent');
-        const readmeLink = document.getElementById('readmeLink');
-        if (readmeLink) readmeLink.href = 'docs/readme.html?lang=' + currentLang;
         updateDeleteConfirmMessage();
     }
 
@@ -537,7 +535,7 @@ function applyLanguage() {
 
     function applyBackground() {
         const bgSettings = getBgSettings();
-        document.body.style.backgroundImage = bgSettings.bgImage ? 'url("' + bgSettings.bgImage + '")' : "url('assets/bg.jpg')";
+        document.body.style.backgroundImage = bgSettings.bgImage ? 'url("' + bgSettings.bgImage + '")' : "url('images/bg.jpg')";
         document.body.style.backgroundSize = "cover";
         document.body.style.backgroundPosition = "center";
         document.body.style.backgroundRepeat = "no-repeat";
