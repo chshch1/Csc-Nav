@@ -3,7 +3,15 @@
 (function() {
     const STORAGE_KEY = 'bookList';
     const LANG_KEY = 'nav_language';
-    const APP_VERSION = '2.4.0';
+    // 版本号取自 manifest，不再手写常量（原来这里写死 2.4.0，装到 2.5.x 后弹窗还显示旧版本）
+    const APP_VERSION = (function() {
+        try {
+            if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
+                return chrome.runtime.getManifest().version || '';
+            }
+        } catch (e) {}
+        return '';
+    })();
 
     const TEXT = {
         zh: {
@@ -39,7 +47,8 @@
         const dict = TEXT[lang] || TEXT.zh;
         document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
         document.getElementById('appName').textContent = dict.appName;
-        document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
+        const versionEl = document.getElementById('appVersion');
+        if (versionEl) versionEl.textContent = APP_VERSION ? 'v' + APP_VERSION : '';
         document.getElementById('lblTotal').textContent = dict.total;
         document.getElementById('lblBookmarks').textContent = dict.bookmarks;
         document.getElementById('lblFolders').textContent = dict.folders;

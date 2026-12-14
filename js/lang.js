@@ -2,8 +2,6 @@
 const LANG_DATA = {
     zh: {
         // 应用信息
-        appVersion: 'v2.5.3',
-        appUpdateDate: '2026/12/14',
         appAuthor: 'chshch',
         
         // 搜索引擎名称
@@ -97,7 +95,6 @@ const LANG_DATA = {
         webdavMsgDownloading: '⏳ 正在从坚果云下载...',
         webdavMsgNoBackup: '❌ 云端未找到备份文件',
         webdavMsgNoBackupHint: '请先在坚果云执行备份操作',
-        webdavMsgRestoreFailed: '❌ 恢复失败',
         webdavMsgRestoreConfirm: '即将从云端恢复 {count} 个项目，当前数据将被替换。确认继续吗？',
         webdavMsgRestoreSuccess: '✅ 恢复成功！已恢复 {count} 个项目',
         webdavMsgNoValidData: '❌ 云端数据无效',
@@ -140,8 +137,6 @@ const LANG_DATA = {
 
         // 提示弹窗
         tip: '提示',
-        error: '错误',
-        ok: '知道了',
 
         // Placeholder
         enterName: '请输入名称',
@@ -177,22 +172,16 @@ const LANG_DATA = {
         msgEnterName: '⚠️ 请输入卡片名称',
         msgEnterUrl: '⚠️ 请输入网址链接',
         msgInvalidUrl: '⚠️ 网址格式不正确，请以 http:// 或 https:// 开头',
-        msgAddSuccess: '✅ 添加成功：{name}',
         msgNoCardToEdit: '⚠️ 未选中要修改的卡片',
         msgEnterNewName: '⚠️ 请输入新的卡片名称',
         msgCardNotExist: '⚠️ 卡片不存在，可能已被删除',
         msgEnterNewUrl: '⚠️ 请输入新的网址链接',
-        msgEditSuccess: '✅ 修改成功：{name}',
         msgSelectCardsToDelete: '⚠️ 请先点击选择要删除的卡片（卡片变红表示已选中）',
-        msgDeleteSuccess: '✅ 成功删除 {count} 个项目',
         msgCardOrFolderNotExist: '⚠️ 卡片或文件夹不存在',
         msgTargetNotFolder: '⚠️ 目标不是文件夹，无法移入',
         msgCannotMoveFolder: '⚠️ 不能将文件夹移入另一个文件夹，请使用「目录」功能管理',
         msgAlreadyInTarget: 'ℹ️ 该卡片已在目标文件夹中',
         msgCircularReference: '⚠️ 不能将卡片移入其子文件夹中，这会导致循环引用',
-        msgMoveSuccess: '✅ 已将「{dragName}」移入「{folderName}」',
-        msgMoveOutSuccess: '✅ 已将「{name}」移出到根目录',
-        msgCannotMoveOutFolder: '⚠️ 不能移出文件夹',
         msgMoveOutFailed: '⚠️ 移出失败，请重试',
         msgNoDataToExport: '⚠️ 没有数据可导出，请先添加卡片',
         msgExportSuccess: '✅ 导出成功！共导出 {count} 个卡片',
@@ -205,20 +194,24 @@ const LANG_DATA = {
         msgSelectImage: '⚠️ 请先选择一张图片',
         msgInvalidImageType: '⚠️ 不支持的图片格式：{type}，请使用 jpg、png、gif 或 webp 格式',
         msgImageTooLarge: '⚠️ 图片大小超过限制（最大 2MB），当前文件：{size}MB',
-        msgBgImageSuccess: '✅ 背景图片设置成功！',
         msgBgApplySuccess: '✅ 背景图片已应用',
         msgBgStoreFailed: '❌ 背景图片保存失败：本地存储空间不足，请换一张更小的图片',
         msgImageReadError: '⚠️ 图片读取失败，请检查文件是否损坏',
-        msgBgResetSuccess: '✅ 已恢复默认星空背景',
         msgEnterKeyword: '⚠️ 请输入搜索关键词',
         msgFolderNotExist: '⚠️ 文件夹不存在或已被删除',
         msgSaveFailed: '⚠️ 保存失败，请检查存储空间是否充足',
+        msgDataCorruptBackup: '⚠️ 本地书签数据解析失败，已把原始内容另存为 {key}，本次以空列表启动',
+        msgImportTooLarge: '⚠️ 文件过大（{size}MB），正常的导航备份只有几百 KB，请确认选对了文件',
+        msgImportSnapshotKept: '（已保留导入前快照，可用「撤回导入」还原）',
+        undoImport: '撤回导入',
+        undoImportConfirmTitle: '撤回导入',
+        undoImportConfirmText: '将把卡片恢复为导入前的 {count} 个项目，当前数据会被替换。确认继续吗？',
+        msgUndoImportEmpty: '⚠️ 没有可撤回的导入快照',
+        msgUndoImportDone: '✅ 已撤回导入，恢复 {count} 个卡片',
 
     },
     en: {
         // 应用信息
-        appVersion: 'v2.5.3',
-        appUpdateDate: '2026/12/14',
         appAuthor: 'chshch',
         
         // 搜索引擎名称
@@ -312,7 +305,6 @@ const LANG_DATA = {
         webdavMsgDownloading: '⏳ Downloading from Nutstore...',
         webdavMsgNoBackup: '❌ No backup file found in cloud',
         webdavMsgNoBackupHint: 'Please perform a backup operation in Nutstore first',
-        webdavMsgRestoreFailed: '❌ Restore failed',
         webdavMsgRestoreConfirm: 'About to restore {count} items from cloud, current data will be replaced. Continue?',
         webdavMsgRestoreSuccess: '✅ Restore successful! Restored {count} items',
         webdavMsgNoValidData: '❌ Invalid data in cloud',
@@ -355,8 +347,6 @@ const LANG_DATA = {
 
         // 提示弹窗
         tip: 'Tip',
-        error: 'Error',
-        ok: 'OK',
 
         // Placeholder
         enterName: 'Enter name',
@@ -392,22 +382,16 @@ const LANG_DATA = {
         msgEnterName: '⚠️ Please enter card name',
         msgEnterUrl: '⚠️ Please enter URL',
         msgInvalidUrl: '⚠️ Invalid URL format, must start with http:// or https://',
-        msgAddSuccess: '✅ Added successfully: {name}',
         msgNoCardToEdit: '⚠️ No card selected to edit',
         msgEnterNewName: '⚠️ Please enter new card name',
         msgCardNotExist: '⚠️ Card does not exist, may have been deleted',
         msgEnterNewUrl: '⚠️ Please enter new URL',
-        msgEditSuccess: '✅ Modified successfully: {name}',
         msgSelectCardsToDelete: '⚠️ Please click cards to select for deletion (cards turn red when selected)',
-        msgDeleteSuccess: '✅ Successfully deleted {count} item(s)',
         msgCardOrFolderNotExist: '⚠️ Card or folder does not exist',
         msgTargetNotFolder: '⚠️ Target is not a folder, cannot move',
         msgCannotMoveFolder: '⚠️ Cannot move a folder into another folder, use "Folder" button to manage',
         msgAlreadyInTarget: 'ℹ️ This card is already in the target folder',
         msgCircularReference: '⚠️ Cannot move card into its sub-folder, this would create a circular reference',
-        msgMoveSuccess: '✅ Moved 「{dragName}」 to 「{folderName}」',
-        msgMoveOutSuccess: '✅ Moved 「{name}」 to root',
-        msgCannotMoveOutFolder: '⚠️ Cannot move out a folder',
         msgMoveOutFailed: '⚠️ Move failed, please try again',
         msgNoDataToExport: '⚠️ No data to export, please add cards first',
         msgExportSuccess: '✅ Export successful! Exported {count} card(s)',
@@ -420,14 +404,20 @@ const LANG_DATA = {
         msgSelectImage: '⚠️ Please select an image first',
         msgInvalidImageType: '⚠️ Unsupported image format: {type}, please use jpg, png, gif or webp',
         msgImageTooLarge: '⚠️ Image size exceeds limit (max 2MB), current file: {size}MB',
-        msgBgImageSuccess: '✅ Background image set successfully!',
         msgBgApplySuccess: '✅ Background image applied',
         msgBgStoreFailed: '❌ Failed to save background image: local storage is full, please use a smaller image',
         msgImageReadError: '⚠️ Image read failed, please check if the file is corrupted',
-        msgBgResetSuccess: '✅ Restored default starry background',
         msgEnterKeyword: '⚠️ Please enter search keyword',
         msgFolderNotExist: '⚠️ Folder does not exist or has been deleted',
         msgSaveFailed: '⚠️ Save failed, please check if storage space is sufficient',
+        msgDataCorruptBackup: '⚠️ Local bookmark data could not be parsed; raw content saved as {key} and the app started empty',
+        msgImportTooLarge: '⚠️ File too large ({size}MB); a normal nav backup is only a few hundred KB, please check the file',
+        msgImportSnapshotKept: '(pre-import snapshot kept, use "Undo import" to restore)',
+        undoImport: 'Undo import',
+        undoImportConfirmTitle: 'Undo import',
+        undoImportConfirmText: 'This restores the {count} items from before the import and replaces current data. Continue?',
+        msgUndoImportEmpty: '⚠️ No import snapshot to undo',
+        msgUndoImportDone: '✅ Import undone, {count} card(s) restored',
 
     }
 };

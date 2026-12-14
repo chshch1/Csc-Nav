@@ -2,7 +2,7 @@
 
 一个纯前端的 Chrome 新标签页书签导航扩展：卡片式展示网址、支持文件夹分类、拖拽排序、本地搜索、个性化外观与坚果云 WebDAV 备份。**没有后端、不联网收集数据**，所有内容都留在本机浏览器里。
 
-当前版本：**v2.5.3**（在原「灵动导航 2.3.0」基础上修复与完善）
+当前版本：**v2.6.0**（在原「灵动导航 2.3.0」基础上修复与完善）
 
 ---
 
@@ -15,7 +15,7 @@
 - **本地搜索优先**：对名称 / URL / 域名模糊匹配，200ms 防抖，下拉建议（卡片 + 历史，最多 5 条），命中高亮；点搜索引擎按钮可切换为百度 / 谷歌 / 必应 / 微信 / 头条 / 360 网页搜索
 - **右键菜单**：打开、复制链接、修改、删除、移入 / 移出文件夹
 - **个性化**：每行列数（8–16，**任何分辨率下都生效**）、卡片字号、奇偶行配色、透明度、行列间距、背景图（≤2MB）
-- **中英双语**：zh / en 各 175 条文案，页面语言跟随浏览器，`index.html?lang=en` 可显式指定
+- **中英双语**：zh / en 各 170 条文案，页面语言跟随浏览器，`index.html?lang=en` 可显式指定
 - **数据进出**：本地 JSON 导出 / 导入（导入前二次确认）、坚果云 WebDAV 手动备份与恢复、每日首次打开自动备份
 - **工具栏弹窗**：点扩展图标查看卡片统计，一键打开导航页 / 个性化设置
 - **统计浮窗**：右下角悬停查看总卡片、书签、文件夹、当前目录数量
@@ -57,7 +57,7 @@
 ./tools/pack_crx.sh          # → dist/Csc-Nav-<版本>.crx + dist/Csc-Nav-<版本>.zip
 ```
 
-- 脚本只把扩展运行需要的文件拷进临时目录再交给 Chrome 打包，`.git`、`.github`、`tools`、`dist`、`*.pem` 不会进包
+- 脚本只把扩展运行需要的文件拷进临时目录再交给 Chrome 打包，`.git`、`.github`、`tools`、`tests`、`node_modules`、`dist`、`*.pem`、`package*.json` 不会进包
 - 签名密钥 `key.pem` 首次运行自动生成并留在仓库根目录（已在 `.gitignore`，**不要提交**）。同一个 key 签出的扩展 ID 恒定，升级可覆盖安装；本仓库当前 key 对应的 ID 是 `bdlacgfldlahjkhfnjjgmeaokmaaabkl`
 - 换机器 / 换人打包时，把 `key.pem` 一起带过去，否则等于发布了一个新扩展
 - 打包实际调用 Chrome 自带的 `--pack-extension`，无需额外依赖；`CHROME_BIN` 可指定浏览器路径（Linux/macOS/Windows 通用）
@@ -78,14 +78,19 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 base64 -w0 key.pem | gh secret set CRX_KEY -R chshch1/Csc-Nav
 ```
 
-发版只需打标签，版本号由 CI 用标签校准，不用手改 `manifest.json`：
+发版流程（版本号只有 `manifest.json` 一个权威来源，先把版本改好再打标签）：
 
 ```bash
-git tag v2.4.3 && git push origin v2.4.3
+# 1) 改 manifest.json 与 package.json 的 version，同步更新 README 更新日志
+# 2) 提交并推送
+git commit -am "chore: bump to v2.6.0" && git push origin main
+# 3) 打标签推送，CI 自动出 Release
+git tag -a v2.6.0 -m "v2.6.0" && git push origin v2.6.0
 ```
 
 - 标签必须是 `vX.Y.Z`；格式不对会直接失败并给出错误提示
-- 打包前会把 runner 上 `manifest.json` 的 `version` 改成标签版本（只改工作区，不回写仓库），所以 crx / zip 的文件名和扩展内部版本号都与标签一致
+- 打包前会校验标签版本与仓库 `manifest.json` / `package.json` 一致，**不一致直接失败**（避免 tag 与仓库版本各说各话、crx 内部版本和代码对不上）
+- CI 里 `npm test` 会先跑一轮静态检查（版本号来源、中英文案键对齐、manifest 引用文件存在）和 66 项 jsdom 回归，任何一项挂了都不会发版
 - tag 触发时会自动发布 Release，附 crx + zip，release notes 由 GitHub 自动生成；push 到 `main` 只打包上传 artifact、不发 Release
 
 
@@ -128,7 +133,16 @@ Csc-Nav/                    ← 加载扩展时选这个目录（manifest.json �
 │   ├── zh_CN/messages.json
 │   └── en/messages.json
 ├── tools/pack_crx.sh       # 一键打包 crx + zip（不进 crx 包）
-├── .github/workflows/      # CI：自动打包、打 tag 发 Release（不进 crx 包）
+├── tests/                  # jsdom 回归脚本 + 静态检查（不进 crx 包）
+│   ├── check-static.js     # 版本号来源、中英文案键、manifest 资源引用
+│   ├── core.js             # 卡片增删改查、文件夹导航、右键菜单、拖拽
+│   ├── popup-mirror.js     # 工具栏弹窗统计 + chrome.storage 镜像回填
+│   ├── backdrop.js         # 遮罩点击判定（拖选文字不误关）
+│   ├── modal-mode.js       # 添加/文件夹模式切换与校验时机
+│   └── fixes.js            # 保存失败、数据损坏、导入撤回、键盘可达、多标签同步
+├── package.json            # 仅用于跑测试（jsdom），不是运行时依赖
+├── package-lock.json
+├── .github/workflows/      # CI：跑测试 + 自动打包、打 tag 发 Release（不进 crx 包）
 ├── README.md
 └── .gitignore
 ```
@@ -142,6 +156,44 @@ Csc-Nav/                    ← 加载扩展时选这个目录（manifest.json �
 - `images/bg.jpg`：默认背景图（可在设置里换成自己的图片或恢复默认）
 
 ## 更新日志
+
+### v2.6.0（2026-12-14）
+
+这一版是一次全面自查后的清理与补强，代码量净减约 600 行，同时修掉 4 个真 bug。
+
+**A. 真 bug（用户能直接撞上的）**
+
+| 问题 | 现象 | 处理 |
+| --- | --- | --- |
+| 工具栏弹窗版本号写死 | 扩展已经是 2.5.3，弹窗仍显示 v2.4.0 | 改为 `chrome.runtime.getManifest().version`，界面版本永远跟着 manifest 走 |
+| 复制链接无反馈 | 右键「复制链接」成功也静默，用户不确定是否复制上 | 成功给「已复制链接」Toast（`msgCopySuccess` 此前是死文案） |
+| 保存失败仍报成功 | 存储写满时提示「添加成功」，刷新后卡片消失 | `addItem` / `editItem` / `deleteItems` 返回保存结果；失败提示「保存失败」并保持弹窗不关，方便重试 |
+| 数据损坏导致全清空 | `bookList` 解析失败时按空数组处理，接着任意一次保存就把原文和扩展镜像一起覆盖，等于双份数据没了 | 解析失败先把原文另存为 `bookList_corrupt_<时间戳>`，本次以空列表启动并明确告警；此状态下**不再灌入 7 条种子数据** |
+
+**B. 死代码清理**
+
+- `css/style.css` 1669 → 1181 行：删掉已移除的「详细使用说明」页遗留样式 460 行、`--readme-*` 变量 13 个、`.stats-badge` / `.stats-float-number` / `.settings-action-btn.primary|warning` 等无人引用的规则
+- `js/main.js`：删掉 `filterCardsByKeyword`、`moveToRoot`、`initReadmeBackToTop` / `initReadmeLangToggle` 与 `init()` 里的 readme 分支、`messageModal` / `closeMessageBtn` 分支
+- 语言包删掉 13 个没人引用的 key（`appVersion`、`appUpdateDate`、`ok`、`error`、`msgAddSuccess` 等），现为 zh / en 各 170 条，且 CI 保证「无冗余、无缺失」
+
+**C. 健壮性**
+
+- **WebDAV 凭据编码**：`btoa(username + ':' + password)` 遇到中文或 emoji 会抛 `InvalidCharacterError`（表现是点备份毫无反应），改为先 UTF-8 转字节再 base64
+- **网络超时**：所有 WebDAV 请求加 20 秒 AbortSignal，坚果云无响应时不再永远卡在「⏳ 正在上传」
+- **背景图也进镜像**：`saveBgSettings` 同步写 `chrome.storage.local`，清缓存后能和书签一起找回（此前只有书签 / 设置有镜像）
+- **多标签页同步**：监听 `chrome.storage.onChanged`，另一个新标签页改了数据后本页自动刷新，不再「后保存的静默覆盖先保存的」
+- **导入保护**：文件上限 5MB；导入前自动存一份快照，设置里新增「撤回导入」按钮，一步还原到导入前
+
+**D. 结构与无障碍**
+
+- 版本号收敛为**单一来源** `manifest.json`（此前 manifest / main.js / lang.js ×2 / popup.js 共 5 处）
+- 启动代码移到文件末尾，不再依赖函数提升「碰巧」能跑
+- 添加 / 编辑弹窗的表单校验合并为一份实现（原来两份近 90 行几乎逐字重复），改用模块内变量传校验器，去掉 `window.__addFormValidators` / `window.__editFormValidators` 全局挂载
+- 编辑弹窗打开逻辑去重：右键菜单与点卡片共用 `openEditModalForItem()`
+- 无障碍：所有弹窗补 `role="dialog"` / `aria-modal` / `aria-labelledby`，打开时焦点进入弹窗、Tab 在弹窗内循环、关闭后焦点归位；卡片可 Tab 聚焦、Enter 打开、Shift+F10 出右键菜单；滑块与色板用 `label[for]` 关联，WebDAV 输入框补隐藏 label
+- 工具栏弹窗只有「个性化设置」一个次级按钮时，不再只占左半栏
+- 生产环境 `console.log` 全部清理（保留 `warn` / `error` / `info`）
+- 测试入库：49 项历史回归 + 17 项本轮修复回归（共 66 项）放进 `tests/`，`npm test` 一键跑；CI 打包前先跑测试，并在标签版本与仓库版本不一致时直接失败
 
 ### v2.5.3（2026-12-14）
 - 修掉「添加卡片」弹窗里那个「注意：创建文件夹（不是添加卡片）」复选框被撑成一条长条输入框的样式问题：复选框不再继承文本框样式，恢复成 16px 的小方块，文字和图复选框同一行对齐

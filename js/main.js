@@ -17,8 +17,18 @@
     const DEFAULT_FONT_SIZE = 1.5;
     const MAX_HISTORY = 10;
 
+    // 版本号唯一权威来源是 manifest.json：CI 用 tag 校准后，界面自动跟着变，不用再改代码
+    const EXT_VERSION = (function() {
+        try {
+            if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
+                return chrome.runtime.getManifest().version || '';
+            }
+        } catch (e) {}
+        return '';
+    })();
+
     const APP_CONFIG = {
-        version: '2.5.3',
+        version: EXT_VERSION || '2.6.0',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -163,9 +173,7 @@ function initIconSystem() {
     // 4. 保存映射
     saveIconMap();
     
-    console.log('🔄 图标系统初始化完成，已恢复 ' + iconMap.size + ' 个图标映射');
-    console.log('📊 可用图标数量: ' + availableIcons.length);
-    console.log('📋 已恢复的映射:', JSON.stringify(Object.fromEntries(iconMap)));
+
 }
 
 function assignIcon(id, fallbackName) {
@@ -525,6 +533,8 @@ function applyLanguage() {
     function saveBgSettings(settings) {
         try {
             localStorage.setItem(BG_SETTINGS_KEY, JSON.stringify(settings));
+            // 与书签/设置一致地镜像一份，否则清缓存后背景图找不回
+            mirrorSet(BG_SETTINGS_KEY, settings);
             return true;
         } catch (e) {
             // 背景图以 base64 写入 localStorage，超出配额会抛错，这里显式反馈而不是静默失败
@@ -612,14 +622,30 @@ function applyLanguage() {
     }
 
     // ==================== 数据操作 ====================
+    let corruptedBackupKey = '';
+
     function getList() {
+        const data = localStorage.getItem(STORAGE_KEY);
+        if (!data) return [];
         try {
-            const data = localStorage.getItem(STORAGE_KEY);
-            if (!data) return [];
             const parsed = JSON.parse(data);
+            if (!Array.isArray(parsed)) throw new Error('书签数据不是数组');
             return parsed.map(item => normalizeParentId(item));
         } catch (e) {
-            console.error('读取数据失败:', e);
+            // 一次渲染里 getList 会被调用好几次，只在第一次打详细日志，别把控制台刷满
+            if (!corruptedBackupKey) console.error('读取数据失败:', e);
+            else console.warn('读取数据失败：数据仍处于损坏状态（原文已备份）');
+            // 关键：解析失败不能就这么返回空数组，否则下一次保存会把损坏但仍然存在的原文彻底覆盖掉。
+            // 先把原文另存一份，保证事后还能人工抢救。
+            if (!corruptedBackupKey) {
+                try {
+                    corruptedBackupKey = 'bookList_corrupt_' + Date.now();
+                    localStorage.setItem(corruptedBackupKey, data);
+                    console.warn('已备份损坏的书签原文到', corruptedBackupKey);
+                } catch (err) {
+                    corruptedBackupKey = '（备份失败：' + err.message + '）';
+                }
+            }
             return [];
         }
     }
@@ -684,8 +710,8 @@ function applyLanguage() {
         const list = getList();
         item.id = generateId();
         list.push(normalizeParentId(item));
-        saveList(list);
-        return list;
+        // 存储写失败（配额满 / 隐私模式）时返回 null，让调用方不要报“添加成功”
+        return saveList(list) ? list : null;
     }
 
     function editItem(updatedItem) {
@@ -695,7 +721,7 @@ function applyLanguage() {
             const existing = list[idx];
             const updated = { ...existing, ...updatedItem };
             list[idx] = normalizeParentId(updated);
-            saveList(list);
+            if (!saveList(list)) return null;
         }
         return list;
     }
@@ -731,7 +757,7 @@ function deleteItems(ids) {
         saveIconMap();
     }
     list = list.filter(v => !allIds.has(String(v.id)));
-    saveList(list);
+    if (!saveList(list)) return null;
     return list;
 }
 
@@ -804,21 +830,6 @@ function deleteItems(ids) {
         refreshList();
         closeSuggestions();
         updateSearchPlaceholder();
-    }
-
-    function filterCardsByKeyword(keyword, allItems) {
-        if (!keyword || keyword.trim() === '') return allItems;
-        const kw = keyword.trim().toLowerCase();
-        return allItems.filter(item => {
-            if (isFolder(item)) {
-                return item.name.toLowerCase().includes(kw);
-            } else {
-                const nameMatch = item.name.toLowerCase().includes(kw);
-                const urlMatch = item.url ? item.url.toLowerCase().includes(kw) : false;
-                const domainMatch = item.domain ? item.domain.toLowerCase().includes(kw) : false;
-                return nameMatch || urlMatch || domainMatch;
-            }
-        });
     }
 
     function getSuggestions(keyword, allItems) {
@@ -1001,6 +1012,73 @@ function closeMessage() {
     while (stack.firstChild) stack.removeChild(stack.firstChild);
 }
 
+// ==================== 弹窗无障碍：焦点入场 / 焦点陷阱 / 关闭后归位 ====================
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+let modalTriggerElement = null;
+
+function getFocusable(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(function(el) {
+        return !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true';
+    });
+}
+
+function getVisibleModal() {
+    const modals = Array.from(document.querySelectorAll('.modal')).filter(function(el) {
+        return el.style.display === 'flex';
+    });
+    return modals.length ? modals[modals.length - 1] : null;
+}
+
+function activateModal(modal) {
+    if (!modal) return;
+    if (!modalTriggerElement) modalTriggerElement = document.activeElement;
+    if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const focusables = getFocusable(modal);
+    const target = focusables[0] || modal;
+    setTimeout(function() { try { target.focus(); } catch (e) {} }, 30);
+}
+
+// 弹窗关掉后把焦点还给触发它的按钮，键盘/读屏用户不会丢失位置
+function bindModalFocusReturn() {
+    if (typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(function() {
+        if (getVisibleModal()) return;
+        const back = modalTriggerElement;
+        modalTriggerElement = null;
+        if (back && document.body.contains(back) && (!document.activeElement || document.activeElement === document.body)) {
+            try { back.focus(); } catch (e) {}
+        }
+    });
+    document.querySelectorAll('.modal').forEach(function(m) {
+        observer.observe(m, { attributes: true, attributeFilter: ['style'] });
+    });
+}
+
+// Tab 键在弹窗内循环，不会跑到背后的页面上
+function bindModalFocusTrap() {
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Tab') return;
+        const modal = getVisibleModal();
+        if (!modal) return;
+        const focusables = getFocusable(modal);
+        if (!focusables.length) { e.preventDefault(); return; }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        const inside = modal.contains(active);
+        if (e.shiftKey && (active === first || !inside)) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && (active === last || !inside)) {
+            e.preventDefault();
+            first.focus();
+        }
+    });
+}
+
     // ==================== 确认弹窗 ====================
     let confirmCallback = null;
     let confirmCancelCallback = null;
@@ -1015,6 +1093,7 @@ function closeMessage() {
         confirmCallback = onOk || null;
         confirmCancelCallback = onCancel || null;
         confirmModal.style.display = 'flex';
+        activateModal(confirmModal);
     }
 
     function hideConfirm() {
@@ -1130,12 +1209,18 @@ function closeMessage() {
                 t('deleteConfirmSuffix');
         }
         const modal = document.getElementById('batchDeleteModal');
-        if (modal) modal.style.display = 'flex';
+        if (modal) {
+            modal.style.display = 'flex';
+            activateModal(modal);
+        }
     }
 
     function confirmBatchDelete() {
         const ids = Array.from(selectedItems);
-        deleteItems(ids);
+        if (!deleteItems(ids)) {
+            showMessage(t('msgSaveFailed'), true);
+            return;
+        }
         deactivateDeleteMode();
         refreshList();
         const modal = document.getElementById('batchDeleteModal');
@@ -1260,20 +1345,6 @@ function closeMessage() {
             card.style.borderColor = '';
             card.style.boxShadow = '';
         });
-    }
-
-    // ==================== 移出到根目录 ====================
-    function moveToRoot(cardId) {
-        let allItems = getList();
-        const card = allItems.find(v => String(v.id) === String(cardId));
-        if (!card) { showMessage(t('msgCardNotExist'), true); return; }
-        if (isFolder(card)) { showMessage(t('msgCannotMoveOutFolder'), true); return; }
-        const index = allItems.findIndex(v => String(v.id) === String(cardId));
-        if (index !== -1) allItems.splice(index, 1);
-        delete card.parentId;
-        allItems.push(card);
-        if (saveList(allItems)) refreshList();
-        else showMessage(t('msgMoveOutFailed'), true);
     }
 
     // ==================== 更新文件夹子项计数 ====================
@@ -1588,30 +1659,39 @@ function clearStatsCloseTimer() {
     // ==================== 右键菜单操作函数 ====================
     function copyUrl(url) {
         navigator.clipboard.writeText(url).then(() => {
+            showMessage(t('msgCopySuccess'), false);
         }).catch(() => {
             showMessage(t('msgCopyFailed') || '⚠️ 复制失败', true);
         });
     }
 
-    function editCardById(id) {
-        const allItems = getList();
-        const item = allItems.find(v => String(v.id) === String(id));
+    // 编辑弹窗只有一个入口：右键菜单、左键点卡片都走这里（原来是两份各 20 行的复制品）
+    function openEditModalForItem(item) {
         if (!item) { showMessage(t('msgCardNotExist'), true); return; }
-        currentEditId = id;
-        document.getElementById('editTargetName').innerText = item.name;
-        document.getElementById('editName').value = item.name;
-        document.getElementById('editUrl').value = item.url || '';
+        currentEditId = item.id;
+        const targetName = document.getElementById('editTargetName');
+        if (targetName) targetName.innerText = item.name;
+        const nameEl = document.getElementById('editName');
+        if (nameEl) nameEl.value = item.name;
+        const urlEl = document.getElementById('editUrl');
+        if (urlEl) urlEl.value = item.url || '';
         const urlGroup = document.getElementById('editUrlGroup');
-        if (urlGroup) {
-            urlGroup.style.display = isFolder(item) ? 'none' : 'block';
-        }
-        document.getElementById('editModal').style.display = 'flex';
+        if (urlGroup) urlGroup.style.display = isFolder(item) ? 'none' : 'block';
+        const modal = document.getElementById('editModal');
+        if (modal) modal.style.display = 'flex';
         if (editFormAbortController) {
             editFormAbortController.abort();
             editFormAbortController = null;
         }
         editFormAbortController = new AbortController();
         setupEditFormValidation(editFormAbortController.signal);
+        if (editFormValidators) editFormValidators.reset();
+        activateModal(modal);
+    }
+
+    function editCardById(id) {
+        const allItems = getList();
+        openEditModalForItem(allItems.find(v => String(v.id) === String(id)));
     }
 
     function deleteCardWithConfirm(id) {
@@ -1621,7 +1701,10 @@ function clearStatsCloseTimer() {
         const isFolderItem = isFolder(item);
         const msg = isFolderItem ? t('msgDeleteFolderConfirm') : t('msgDeleteSingleConfirm');
         showConfirm(t('confirmDelete'), msg, function() {
-            deleteItems([id]);
+            if (!deleteItems([id])) {
+                showMessage(t('msgSaveFailed'), true);
+                return;
+            }
             refreshList();
             if (deleteMode) deactivateDeleteMode();
             if (editMode) deactivateEditMode();
@@ -1657,8 +1740,12 @@ function clearStatsCloseTimer() {
                 <button class="modal-btn confirm-btn" id="folderPickerConfirm">${t('confirm')}</button>
             </div>
         `;
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', t('selectFolder'));
         overlay.appendChild(content);
         document.body.appendChild(overlay);
+        activateModal(overlay);
         const cancelBtn = content.querySelector('#folderPickerCancel');
         const confirmBtn = content.querySelector('#folderPickerConfirm');
         const select = content.querySelector('#folderSelect');
@@ -1699,7 +1786,10 @@ function clearStatsCloseTimer() {
                 return;
             }
             const updated = { ...card, parentId: String(targetId) };
-            editItem(updated);
+            if (!editItem(updated)) {
+                showMessage(t('msgSaveFailed'), true);
+                return;
+            }
             refreshList();
         }, exclude);
     }
@@ -1805,6 +1895,10 @@ function clearStatsCloseTimer() {
             card.className = 'url-card' + (isFolderItem ? ' folder-card' : '');
             card.dataset.id = String(item.id);
             if (!isFolderItem) card.dataset.url = item.url;
+            // 键盘可达：Tab 能走到卡片，Enter 打开，Shift+F10 / 菜单键出右键菜单
+            card.tabIndex = 0;
+            card.setAttribute('role', 'link');
+            card.setAttribute('aria-label', item.name + (isFolderItem ? '' : ' ' + (item.domain || extractDomain(item.url))));
 
             let iconHtml;
             if (isFolderItem) {
@@ -1829,39 +1923,25 @@ function clearStatsCloseTimer() {
 
             card.innerHTML = innerHtml;
 
+            card.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                    e.preventDefault();
+                    card.click();
+                } else if (e.key === 'F10' && e.shiftKey) {
+                    e.preventDefault();
+                    const found = allItems.find(v => String(v.id) === String(card.dataset.id));
+                    if (!found || deleteMode || editMode) return;
+                    const rect = card.getBoundingClientRect();
+                    showContextMenu(getContextMenuItems(found, allItems), rect.left + 20, rect.top + 20);
+                }
+            });
+
             card.addEventListener('click', function(e) {
                 e.stopPropagation();
                 const id = card.dataset.id;
 
                 if (editMode) {
-                    const found = allItems.find(v => String(v.id) === String(id));
-                    if (found) {
-                        currentEditId = found.id;
-                        const targetName = document.getElementById('editTargetName');
-                        if (targetName) targetName.innerText = found.name;
-                        const editName = document.getElementById('editName');
-                        if (editName) editName.value = found.name;
-                        const editUrl = document.getElementById('editUrl');
-                        if (editUrl) editUrl.value = found.url || '';
-                        const urlGroup = document.getElementById('editUrlGroup');
-                        const isFolderItemLocal = isFolder(found);
-                        if (urlGroup) urlGroup.style.display = isFolderItemLocal ? 'none' : 'block';
-                        const modal = document.getElementById('editModal');
-                        if (modal) modal.style.display = 'flex';
-
-                        if (editFormAbortController) {
-                            editFormAbortController.abort();
-                            editFormAbortController = null;
-                        }
-                        const nameEl = document.getElementById('editName');
-                        const urlEl = document.getElementById('editUrl');
-                        const nameErr = document.getElementById('editNameError');
-                        const urlErr = document.getElementById('editUrlError');
-                        if (nameEl) clearFieldValidation(nameEl, nameErr);
-                        if (urlEl) clearFieldValidation(urlEl, urlErr);
-                        editFormAbortController = new AbortController();
-                        setupEditFormValidation(editFormAbortController.signal);
-                    }
+                    openEditModalForItem(allItems.find(v => String(v.id) === String(id)));
                     return;
                 }
 
@@ -1971,6 +2051,7 @@ function clearStatsCloseTimer() {
         if (urlInput) urlInput.value = '';
         const modal = document.getElementById('addModal');
         if (modal) modal.style.display = 'flex';
+        activateModal(modal);
         setTimeout(function() {
             const input = document.getElementById('addName');
             if (input) input.focus();
@@ -2012,7 +2093,10 @@ function clearStatsCloseTimer() {
             newItem.domain = extractDomain(url);
         }
 
-        addItem(newItem);
+        if (!addItem(newItem)) {
+            showMessage(t('msgSaveFailed'), true);
+            return;
+        }
         const modal = document.getElementById('addModal');
         if (modal) modal.style.display = 'none';
         refreshList();
@@ -2049,7 +2133,10 @@ function clearStatsCloseTimer() {
             updateData.domain = extractDomain(newUrl);
         }
 
-        editItem({ id: currentEditId, ...updateData });
+        if (!editItem({ id: currentEditId, ...updateData })) {
+            showMessage(t('msgSaveFailed'), true);
+            return;
+        }
         deactivateEditMode();
         refreshList();
         exitAllModes();
@@ -2106,28 +2193,31 @@ function clearStatsCloseTimer() {
         }
     }
 
-    function setupAddFormValidation(signal) {
-        const nameInput = document.getElementById('addName');
-        const urlInput = document.getElementById('addUrl');
-        const checkbox = document.getElementById('addIsFolder');
-        if (!nameInput || !urlInput) return;
+    // 校验器用模块内变量传递，不再挂 window 全局
+    let addFormValidators = null;
+    let editFormValidators = null;
 
-        const nameError = createErrorElement(nameInput, 'addNameError');
-        const urlError = createErrorElement(urlInput, 'addUrlError');
+    // 添加/编辑两个弹窗共用同一套校验逻辑（原来这里是近 90 行几乎逐字重复的两份实现）
+    function bindFormValidation(opts) {
+        const nameInput = document.getElementById(opts.nameId);
+        const urlInput = document.getElementById(opts.urlId);
+        if (!nameInput || !urlInput) return null;
 
+        const nameError = createErrorElement(nameInput, opts.nameErrorId);
+        const urlError = createErrorElement(urlInput, opts.urlErrorId);
         clearFieldValidation(nameInput, nameError);
         clearFieldValidation(urlInput, urlError);
 
         // 用户是否动过该字段：没动过的字段不因失焦弹红字（点弹窗空白处不该报错）
         let nameDirty = false;
         let urlDirty = false;
-        const isFolderMode = function() { return !!(checkbox && checkbox.checked); };
+        const signal = opts.signal;
+        const isFolderMode = opts.isFolderMode;
 
         function validateName(showEmptyError) {
             if (showEmptyError === undefined) showEmptyError = true;
-            const val = nameInput.value.trim();
-            if (!val) {
-                if (showEmptyError) setFieldError(nameInput, nameError, t('msgEnterName'));
+            if (!nameInput.value.trim()) {
+                if (showEmptyError) setFieldError(nameInput, nameError, t(opts.nameMsgKey));
                 else clearFieldValidation(nameInput, nameError);
                 return false;
             }
@@ -2143,7 +2233,7 @@ function clearStatsCloseTimer() {
             }
             const val = urlInput.value.trim();
             if (!val) {
-                if (showEmptyError) setFieldError(urlInput, urlError, t('msgEnterUrl'));
+                if (showEmptyError) setFieldError(urlInput, urlError, t(opts.urlMsgKey));
                 else clearFieldValidation(urlInput, urlError);
                 return false;
             }
@@ -2180,193 +2270,73 @@ function clearStatsCloseTimer() {
             if (validateUrl(false)) clearFieldValidation(urlInput, urlError);
         }, { signal });
 
+        [nameInput, urlInput].forEach(function(input) {
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (validateAll()) opts.onSubmit();
+                }
+            }, { signal });
+        });
+
+        return {
+            validateAll: validateAll,
+            validateName: validateName,
+            validateUrl: validateUrl,
+            // 勾选/取消「创建文件夹」后重新计「动过」状态
+            resetUrlDirty: function() { urlDirty = false; },
+            reset: function() {
+                nameDirty = false;
+                urlDirty = false;
+                clearFieldValidation(nameInput, nameError);
+                clearFieldValidation(urlInput, urlError);
+            }
+        };
+    }
+
+    function setupAddFormValidation(signal) {
+        const checkbox = document.getElementById('addIsFolder');
+        addFormValidators = bindFormValidation({
+            nameId: 'addName',
+            urlId: 'addUrl',
+            nameErrorId: 'addNameError',
+            urlErrorId: 'addUrlError',
+            nameMsgKey: 'msgEnterName',
+            urlMsgKey: 'msgEnterUrl',
+            isFolderMode: function() { return !!(checkbox && checkbox.checked); },
+            onSubmit: submitAdd,
+            signal: signal
+        });
         if (checkbox) {
             checkbox.addEventListener('change', function() {
                 // 勾上「创建文件夹」→ 标题跟着变、网址栏隐藏；取消 → 回到添加卡片
                 applyAddModalMode(this.checked, false);
-                urlDirty = false;
-            }, { signal });
+                if (addFormValidators) addFormValidators.resetUrlDirty();
+            }, { signal: signal });
         }
-
-        nameInput.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                if (validateAll()) submitAdd();
-            }
-        }, { signal });
-
-        urlInput.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                if (validateAll()) submitAdd();
-            }
-        }, { signal });
-
-        window.__addFormValidators = { validateAll, validateName, validateUrl };
     }
 
     function setupEditFormValidation(signal) {
-        const nameInput = document.getElementById('editName');
-        const urlInput = document.getElementById('editUrl');
         const urlGroup = document.getElementById('editUrlGroup');
-        if (!nameInput || !urlInput) return;
-
-        const nameError = createErrorElement(nameInput, 'editNameError');
-        const urlError = createErrorElement(urlInput, 'editUrlError');
-
-        clearFieldValidation(nameInput, nameError);
-        clearFieldValidation(urlInput, urlError);
-
-        function isFolderMode() {
-            return urlGroup && urlGroup.style.display === 'none';
-        }
-
-        // 预填值不算「动过」：点弹窗空白处不会突然把输入框刷成红/绿
-        let nameDirty = false;
-        let urlDirty = false;
-
-        function validateName(showEmptyError) {
-            if (showEmptyError === undefined) showEmptyError = true;
-            const val = nameInput.value.trim();
-            if (!val) {
-                if (showEmptyError) setFieldError(nameInput, nameError, t('msgEnterNewName'));
-                else clearFieldValidation(nameInput, nameError);
-                return false;
-            }
-            setFieldValid(nameInput, nameError);
-            return true;
-        }
-
-        function validateUrl(showEmptyError) {
-            if (showEmptyError === undefined) showEmptyError = true;
-            if (isFolderMode()) {
-                clearFieldValidation(urlInput, urlError);
-                return true;
-            }
-            const val = urlInput.value.trim();
-            if (!val) {
-                if (showEmptyError) setFieldError(urlInput, urlError, t('msgEnterNewUrl'));
-                else clearFieldValidation(urlInput, urlError);
-                return false;
-            }
-            if (!/^https?:\/\//i.test(val)) {
-                setFieldError(urlInput, urlError, t('msgInvalidUrl'));
-                return false;
-            }
-            setFieldValid(urlInput, urlError);
-            return true;
-        }
-
-        function validateAll() {
-            const nameOk = validateName(true);
-            const urlOk = validateUrl(true);
-            return nameOk && urlOk;
-        }
-
-        nameInput.addEventListener('input', function() {
-            nameDirty = true;
-            validateName(false);
-        }, { signal });
-        nameInput.addEventListener('blur', function() {
-            if (!nameDirty) return;
-            // 合法则收起绿框，非法才留红字：失焦后界面回到干净状态
-            if (validateName(false)) clearFieldValidation(nameInput, nameError);
-        }, { signal });
-        urlInput.addEventListener('input', function() {
-            urlDirty = true;
-            validateUrl(false);
-        }, { signal });
-        urlInput.addEventListener('blur', function() {
-            if (!urlDirty || isFolderMode()) return;
-            if (validateUrl(false)) clearFieldValidation(urlInput, urlError);
-        }, { signal });
-
-        nameInput.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                if (validateAll()) submitEdit();
-            }
-        }, { signal });
-
-        urlInput.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                if (validateAll()) submitEdit();
-            }
-        }, { signal });
-
-        window.__editFormValidators = { validateAll, validateName, validateUrl };
+        editFormValidators = bindFormValidation({
+            nameId: 'editName',
+            urlId: 'editUrl',
+            nameErrorId: 'editNameError',
+            urlErrorId: 'editUrlError',
+            nameMsgKey: 'msgEnterNewName',
+            urlMsgKey: 'msgEnterNewUrl',
+            isFolderMode: function() { return !!(urlGroup && urlGroup.style.display === 'none'); },
+            onSubmit: submitEdit,
+            signal: signal
+        });
     }
 
     function validateAddForm() {
-        const validators = window.__addFormValidators;
-        if (validators && typeof validators.validateAll === 'function') {
-            return validators.validateAll();
-        }
-        const nameInput = document.getElementById('addName');
-        const urlInput = document.getElementById('addUrl');
-        const checkbox = document.getElementById('addIsFolder');
-        let valid = true;
-        if (nameInput) {
-            const val = nameInput.value.trim();
-            const err = document.getElementById('addNameError') || createErrorElement(nameInput, 'addNameError');
-            if (!val) {
-                setFieldError(nameInput, err, t('msgEnterName'));
-                valid = false;
-            } else {
-                setFieldValid(nameInput, err);
-            }
-        }
-        if (urlInput && !(checkbox && checkbox.checked)) {
-            const val = urlInput.value.trim();
-            const err = document.getElementById('addUrlError') || createErrorElement(urlInput, 'addUrlError');
-            if (!val) {
-                setFieldError(urlInput, err, t('msgEnterUrl'));
-                valid = false;
-            } else if (!/^https?:\/\//i.test(val)) {
-                setFieldError(urlInput, err, t('msgInvalidUrl'));
-                valid = false;
-            } else {
-                setFieldValid(urlInput, err);
-            }
-        }
-        return valid;
+        return addFormValidators ? addFormValidators.validateAll() : true;
     }
 
     function validateEditForm() {
-        const validators = window.__editFormValidators;
-        if (validators && typeof validators.validateAll === 'function') {
-            return validators.validateAll();
-        }
-        const nameInput = document.getElementById('editName');
-        const urlInput = document.getElementById('editUrl');
-        const urlGroup = document.getElementById('editUrlGroup');
-        let valid = true;
-        if (nameInput) {
-            const val = nameInput.value.trim();
-            const err = document.getElementById('editNameError') || createErrorElement(nameInput, 'editNameError');
-            if (!val) {
-                setFieldError(nameInput, err, t('msgEnterNewName'));
-                valid = false;
-            } else {
-                setFieldValid(nameInput, err);
-            }
-        }
-        const isFolderMode = urlGroup && urlGroup.style.display === 'none';
-        if (urlInput && !isFolderMode) {
-            const val = urlInput.value.trim();
-            const err = document.getElementById('editUrlError') || createErrorElement(urlInput, 'editUrlError');
-            if (!val) {
-                setFieldError(urlInput, err, t('msgEnterNewUrl'));
-                valid = false;
-            } else if (!/^https?:\/\//i.test(val)) {
-                setFieldError(urlInput, err, t('msgInvalidUrl'));
-                valid = false;
-            } else {
-                setFieldValid(urlInput, err);
-            }
-        }
-        return valid;
+        return editFormValidators ? editFormValidators.validateAll() : true;
     }
 
     // ==================== WebDAV 备份与恢复 ====================
@@ -2400,24 +2370,42 @@ function clearStatsCloseTimer() {
         };
     }
 
+    // btoa 只吃 Latin-1：用户名/密码里有中文、emoji 会直接抛 InvalidCharacterError，
+    // 表现是点「备份」毫无反应。这里先按 UTF-8 转字节再编码。
+    function toBase64(str) {
+        const bytes = new TextEncoder().encode(String(str));
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+    }
+
     function getAuthHeader(username, password) {
-        return 'Basic ' + btoa(username + ':' + password);
+        return 'Basic ' + toBase64(username + ':' + password);
+    }
+
+    // 所有 WebDAV 请求都带超时，避免坚果云无响应时 UI 永远卡在「⏳ 正在上传」
+    const WEBDAV_TIMEOUT = 20000;
+
+    function fetchWithTimeout(url, options, timeoutMs) {
+        const controller = new AbortController();
+        const timer = setTimeout(function() { controller.abort(); }, timeoutMs || WEBDAV_TIMEOUT);
+        return fetch(url, Object.assign({}, options, { signal: controller.signal }));
     }
 
     async function ensureBackupDirectory(username, password) {
         const auth = getAuthHeader(username, password);
         const dirUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR;
         try {
-            const response = await fetch(dirUrl, {
+            const response = await fetchWithTimeout(dirUrl, {
                 method: 'MKCOL',
                 headers: { 'Authorization': auth }
             });
             if (response.status === 201 || response.status === 405 || response.status === 409) {
-                console.log('目录已就绪:', response.status);
+                // 目录已就绪
                 return true;
             }
             if (response.status === 404) {
-                const rootResponse = await fetch(APP_CONFIG.WEBDAV_SERVER, {
+                const rootResponse = await fetchWithTimeout(APP_CONFIG.WEBDAV_SERVER, {
                     method: 'PROPFIND',
                     headers: { 'Authorization': auth, 'Depth': '0' }
                 });
@@ -2425,7 +2413,7 @@ function clearStatsCloseTimer() {
             }
             return response.ok;
         } catch (e) {
-            console.log('创建目录出错:', e.message);
+            console.warn('创建目录出错:', e.message);
             return false;
         }
     }
@@ -2435,7 +2423,7 @@ function clearStatsCloseTimer() {
         try {
             await ensureBackupDirectory(username, password);
             const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
-            const response = await fetch(fileUrl, {
+            const response = await fetchWithTimeout(fileUrl, {
                 method: 'PUT',
                 headers: {
                     'Authorization': auth,
@@ -2447,7 +2435,7 @@ function clearStatsCloseTimer() {
                 return { success: true };
             }
             if (response.status === 404) {
-                const createResponse = await fetch(fileUrl, {
+                const createResponse = await fetchWithTimeout(fileUrl, {
                     method: 'PUT',
                     headers: {
                         'Authorization': auth,
@@ -2457,7 +2445,7 @@ function clearStatsCloseTimer() {
                     body: ''
                 });
                 if (createResponse.ok || createResponse.status === 201 || createResponse.status === 204) {
-                    const writeResponse = await fetch(fileUrl, {
+                    const writeResponse = await fetchWithTimeout(fileUrl, {
                         method: 'PUT',
                         headers: {
                             'Authorization': auth,
@@ -2480,7 +2468,7 @@ function clearStatsCloseTimer() {
         const auth = getAuthHeader(username, password);
         const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
         try {
-            const response = await fetch(fileUrl, {
+            const response = await fetchWithTimeout(fileUrl, {
                 method: 'GET',
                 headers: { 'Authorization': auth }
             });
@@ -2503,7 +2491,7 @@ function clearStatsCloseTimer() {
         }
         try {
             const auth = getAuthHeader(username, password);
-            const response = await fetch(APP_CONFIG.WEBDAV_SERVER, {
+            const response = await fetchWithTimeout(APP_CONFIG.WEBDAV_SERVER, {
                 method: 'PROPFIND',
                 headers: { 'Authorization': auth, 'Depth': '0' }
             });
@@ -2671,6 +2659,7 @@ function clearStatsCloseTimer() {
         const closeBtn = document.getElementById('closeSettingsBtn');
         const exportBtn = document.getElementById('settingsExportBtn');
         const importBtn = document.getElementById('settingsImportBtn');
+        const undoImportBtn = document.getElementById('settingsUndoImportBtn');
         const maxColSlider = document.getElementById('maxColumnsSlider');
         const maxColValue = document.getElementById('maxColumnsValue');
         const oddPicker = document.getElementById('oddColorPicker');
@@ -2720,7 +2709,10 @@ function clearStatsCloseTimer() {
             if (fontSizeValue) fontSizeValue.innerText = (settings.fontSize || DEFAULT_FONT_SIZE).toFixed(1) + 'rem';
             updateLangButtons();
             const modal = document.getElementById('settingsModal');
-            if (modal) modal.style.display = 'flex';
+            if (modal) {
+                modal.style.display = 'flex';
+                activateModal(modal);
+            }
         }
 
         if (settingsBtn) settingsBtn.addEventListener('click', function() { exitAllModes(); openModal(); });
@@ -2765,6 +2757,11 @@ function clearStatsCloseTimer() {
                 importData();
                 const modal = document.getElementById('settingsModal');
                 if (modal) modal.style.display = 'none';
+            });
+        }
+        if (undoImportBtn) {
+            undoImportBtn.addEventListener('click', function() {
+                undoImport();
             });
         }
         if (maxColSlider) {
@@ -2878,6 +2875,52 @@ function clearStatsCloseTimer() {
         showMessage(t('msgExportSuccess', { count: list.length }), false);
     }
 
+    // 导入上限 5MB：正常导航备份只有几百 KB，超过这个量级基本是选错了文件
+    const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+    // 导入前把现有数据存一份快照，可以一键撤回
+    const PREIMPORT_SNAPSHOT_KEY = 'bookList_preimport';
+
+    function savePreImportSnapshot() {
+        try {
+            localStorage.setItem(PREIMPORT_SNAPSHOT_KEY, JSON.stringify(getList()));
+            return true;
+        } catch (e) {
+            console.warn('保存导入前快照失败:', e);
+            return false;
+        }
+    }
+
+    function undoImport() {
+        const raw = localStorage.getItem(PREIMPORT_SNAPSHOT_KEY);
+        if (!raw) {
+            showMessage(t('msgUndoImportEmpty'), false);
+            return;
+        }
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch (e) {
+            showMessage(t('msgUndoImportEmpty'), true);
+            return;
+        }
+        if (!Array.isArray(data)) {
+            showMessage(t('msgUndoImportEmpty'), true);
+            return;
+        }
+        const restored = sanitizeItems(data);
+        showConfirm(t('undoImportConfirmTitle'), t('undoImportConfirmText', { count: restored.length }), function() {
+            if (!saveList(restored)) {
+                showMessage(t('msgSaveFailed'), true);
+                return;
+            }
+            clearIconMap();
+            currentFolderId = null;
+            currentSearchKeyword = '';
+            refreshList();
+            showMessage(t('msgUndoImportDone', { count: restored.length }), false);
+        });
+    }
+
     function importData() {
         const input = document.createElement('input');
         input.type = 'file';
@@ -2885,6 +2928,10 @@ function clearStatsCloseTimer() {
         input.addEventListener('change', function(e) {
             const file = e.target.files[0];
             if (!file) return;
+            if (file.size > MAX_IMPORT_BYTES) {
+                showMessage(t('msgImportTooLarge', { size: (file.size / 1048576).toFixed(1) }), true);
+                return;
+            }
             const reader = new FileReader();
             reader.addEventListener('load', function(evt) {
                 let data;
@@ -2905,12 +2952,16 @@ function clearStatsCloseTimer() {
                 }
                 // 覆盖式导入必须先确认，避免误覆盖既有数据
                 showConfirm(t('importConfirmTitle'), t('importConfirmText', { count: validData.length }), function() {
+                    savePreImportSnapshot();
+                    if (!saveList(validData)) {
+                        showMessage(t('msgSaveFailed'), true);
+                        return;
+                    }
                     clearIconMap();
-                    saveList(validData);
                     currentFolderId = null;
                     currentSearchKeyword = '';
                     refreshList();
-                    showMessage(t('msgImportSuccess', { count: validData.length }), false);
+                    showMessage(t('msgImportSuccess', { count: validData.length }) + ' ' + t('msgImportSnapshotKept'), false);
                 });
             });
             reader.readAsText(file);
@@ -3139,7 +3190,10 @@ function clearStatsCloseTimer() {
             aboutBtn.addEventListener('click', function() {
                 exitAllModes();
                 const modal = document.getElementById('aboutModal');
-                if (modal) modal.style.display = 'flex';
+                if (modal) {
+                    modal.style.display = 'flex';
+                    activateModal(modal);
+                }
             });
         }
         if (closeAboutBtn) {
@@ -3147,32 +3201,6 @@ function clearStatsCloseTimer() {
                 const modal = document.getElementById('aboutModal');
                 if (modal) modal.style.display = 'none';
             });
-        }
-    }
-
-    // ==================== README 页面专用功能 ====================
-    function initReadmeBackToTop() {
-        const backToTopBtn = document.getElementById('backToTop');
-        if (!backToTopBtn) return;
-        window.addEventListener('scroll', function() {
-            if (window.scrollY > 300) {
-                backToTopBtn.classList.add('visible');
-            } else {
-                backToTopBtn.classList.remove('visible');
-            }
-        });
-        backToTopBtn.addEventListener('click', function() {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-    }
-
-    function initReadmeLangToggle() {
-        const zhBtn = document.getElementById('langZhBtn');
-        const enBtn = document.getElementById('langEnBtn');
-        if (zhBtn && enBtn) {
-            zhBtn.addEventListener('click', function() { setLang('zh'); });
-            enBtn.addEventListener('click', function() { setLang('en'); });
-            updateLangButtons();
         }
     }
 
@@ -3229,9 +3257,6 @@ function clearStatsCloseTimer() {
         const confirmBatch = document.getElementById('confirmBatchDeleteBtn');
         if (confirmBatch) confirmBatch.addEventListener('click', confirmBatchDelete);
 
-        const closeMsg = document.getElementById('closeMessageBtn');
-        if (closeMsg) closeMsg.addEventListener('click', closeMessage);
-
         const confirmOk = document.getElementById('confirmModalOkBtn');
         if (confirmOk) {
             confirmOk.addEventListener('click', function() {
@@ -3254,7 +3279,6 @@ function clearStatsCloseTimer() {
                 const editModal = document.getElementById('editModal');
                 const batchDeleteModal = document.getElementById('batchDeleteModal');
                 const confirmModal = document.getElementById('confirmModal');
-                const messageModal = document.getElementById('messageModal');
                 const aboutModal = document.getElementById('aboutModal');
                 const settingsModal = document.getElementById('settingsModal');
                 const suggestions = document.getElementById('searchSuggestions');
@@ -3266,7 +3290,6 @@ function clearStatsCloseTimer() {
                 else if (editModal && editModal.style.display === 'flex') deactivateEditMode();
                 else if (batchDeleteModal && batchDeleteModal.style.display === 'flex') batchDeleteModal.style.display = 'none';
                 else if (confirmModal && confirmModal.style.display === 'flex') hideConfirm();
-                else if (messageModal && messageModal.style.display === 'flex') closeMessage();
                 else if (deleteMode) deactivateDeleteMode();
                 else if (editMode) deactivateEditMode();
                 else if (aboutModal && aboutModal.style.display === 'flex') aboutModal.style.display = 'none';
@@ -3293,7 +3316,10 @@ function clearStatsCloseTimer() {
 
     // ==================== 初始化数据 ====================
     function initData() {
-        var existing = getList();
+        const existing = getList();
+        // 数据损坏时 getList 会兜底返回空数组，此时绝不能灌种子数据——
+        // 那等于拿 7 条示例把用户原有书签彻底覆盖掉（原文已备份在 bookList_corrupt_* 里）
+        if (corruptedBackupKey) return;
         if (existing.length === 0) {
             var folder1 = generateId();
             var folder2 = generateId();
@@ -3314,12 +3340,6 @@ function init() {
     getLang();
     applyLanguage();
 
-    if (document.body.classList.contains('readme-page')) {
-        initReadmeBackToTop();
-        initReadmeLangToggle();
-        return;
-    }
-
     // localStorage 被清空时先从 chrome.storage.local 镜像恢复，再启动
     restoreFromMirror(startApp);
 }
@@ -3338,6 +3358,22 @@ function startApp() {
     applyBackground();
     refreshList();
     initSortable();
+
+    // 多标签页同时打开时，别各自为政地互相覆盖
+    bindModalFocusTrap();
+    bindModalFocusReturn();
+
+    watchMirrorChanges(function() {
+        refreshList();
+    }, function() {
+        applyAllSettings();
+        applyBackground();
+    });
+
+    // getList() 刚才若是从损坏数据里兜底返回空，这里明确告警一次，避免用户以为数据自己没了
+    if (corruptedBackupKey) {
+        showMessage(t('msgDataCorruptBackup', { key: corruptedBackupKey }), true);
+    }
 
     let resizeTimer = null;
     window.addEventListener('resize', function() {
@@ -3371,6 +3407,45 @@ function mirrorSet(key, value) {
     }
 }
 
+// 另一个新标签页改了数据时，把变更同步过来，避免「后保存的静默覆盖先保存的」
+let applyingRemoteChange = false;
+
+function watchMirrorChanges(onListChanged, onSettingsChanged) {
+    try {
+        if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.onChanged) return;
+        chrome.storage.onChanged.addListener(function(changes, area) {
+            if (area !== 'local' || applyingRemoteChange) return;
+            if (changes[STORAGE_KEY] && changes[STORAGE_KEY].newValue) {
+                const incoming = JSON.stringify(changes[STORAGE_KEY].newValue);
+                if (incoming !== localStorage.getItem(STORAGE_KEY)) {
+                    applyingRemoteChange = true;
+                    try {
+                        localStorage.setItem(STORAGE_KEY, incoming);
+                        onListChanged && onListChanged();
+                    } catch (e) {
+                        console.warn('同步其它标签页的书签失败:', e);
+                    } finally {
+                        applyingRemoteChange = false;
+                    }
+                }
+            }
+            if (changes[SETTINGS_KEY] && changes[SETTINGS_KEY].newValue) {
+                const incoming = JSON.stringify(changes[SETTINGS_KEY].newValue);
+                if (incoming !== localStorage.getItem(SETTINGS_KEY)) {
+                    try {
+                        localStorage.setItem(SETTINGS_KEY, incoming);
+                        onSettingsChanged && onSettingsChanged();
+                    } catch (e) {
+                        console.warn('同步其它标签页的设置失败:', e);
+                    }
+                }
+            }
+        });
+    } catch (e) {
+        console.warn('监听扩展存储变更失败:', e);
+    }
+}
+
 function mirrorGetAll(callback) {
     try {
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -3392,12 +3467,12 @@ function restoreFromMirror(callback) {
     }
     mirrorGetAll(function(data) {
         try {
-            [STORAGE_KEY, SETTINGS_KEY].forEach(function(key) {
+            [STORAGE_KEY, SETTINGS_KEY, BG_SETTINGS_KEY].forEach(function(key) {
                 if (data[key] !== undefined && data[key] !== null && !localStorage.getItem(key)) {
                     localStorage.setItem(key, JSON.stringify(data[key]));
                 }
             });
-            if (data[STORAGE_KEY]) console.log('♻️ 已从扩展存储恢复书签数据');
+            if (data[STORAGE_KEY]) console.info('♻️ 已从扩展存储恢复书签数据');
         } catch (e) {
             console.warn('从扩展存储恢复失败:', e);
         }
@@ -3414,15 +3489,6 @@ function openSettingsFromHash() {
 }
 
 // 确保 DOM 完全加载后再初始化
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() {
-        init();
-    });
-} else {
-    // DOM 已就绪，直接初始化
-    init();
-}
-
     // ==================== 每日自动备份 ====================
     function getTodayDateStr() {
         const now = new Date();
@@ -3452,30 +3518,30 @@ if (document.readyState === 'loading') {
         const lastBackup = getLastAutoBackupDate();
 
         if (lastBackup === today) {
-            console.log('📅 今天已自动备份，跳过');
+            console.info('📅 今天已自动备份，跳过');
             return;
         }
 
         const config = getWebdavConfig();
         const { username, password } = config;
         if (!username || !password) {
-            console.log('⚠️ WebDAV 未配置，跳过自动备份');
+            console.info('⚠️ WebDAV 未配置，跳过自动备份');
             return;
         }
 
         const list = getList();
         if (list.length === 0) {
-            console.log('⚠️ 无数据可备份，跳过自动备份');
+            console.info('⚠️ 无数据可备份，跳过自动备份');
             return;
         }
 
-        console.log('☁️ 开始每日自动备份到坚果云...');
+        console.info('☁️ 开始每日自动备份到坚果云...');
 
         try {
             const result = await performAutoBackup(username, password, list);
             if (result.success) {
                 recordAutoBackupToday();
-                console.log('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
+                console.info('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
             } else {
                 console.warn('⚠️ 每日自动备份失败:', result.message);
             }
@@ -3506,5 +3572,14 @@ if (document.readyState === 'loading') {
             else if (result.error) message = result.error;
             return { success: false, message: message };
         }
+    }
+
+
+    // ==================== 启动入口 ====================
+    // 放在文件最末尾：所有函数声明都已求值，不再依赖函数提升「碰巧」能跑
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
     }
 })();

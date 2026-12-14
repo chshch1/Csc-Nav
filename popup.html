@@ -32,7 +32,8 @@
     .stat .num { display: block; font-size: 1.15rem; font-weight: 700; color: #60a5fa; }
     .stat .lbl { display: block; font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
     .actions { display: flex; flex-direction: column; gap: 8px; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    /* 只剩一个次要按钮时别让它只占左半栏（原来的 1fr 1fr 栅格会留下半栏空白） */
+    .row { display: grid; grid-template-columns: 1fr; gap: 8px; }
     button {
         cursor: pointer;
         border: 1px solid rgba(148, 163, 184, 0.25);

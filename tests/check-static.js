@@ -1,0 +1,75 @@
+// 静态检查：版本号单一来源 + 中英文案键完全对齐、无冗余、无缺失
+// 任何一项不通过都让 CI 直接失败，避免再出现「装的是 2.6.0、弹窗写着 2.4.0」这类漂移。
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const manifest = JSON.parse(read('manifest.json'));
+
+let failed = 0;
+function check(name, ok, extra) {
+    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
+    if (!ok) failed++;
+}
+
+// ---------- 1. 版本号只有一个权威来源：manifest.json ----------
+check('manifest 版本号格式为 X.Y.Z', /^\d+\.\d+\.\d+$/.test(manifest.version), manifest.version);
+
+const mainJs = read('js/main.js');
+const popupJs = read('js/popup.js');
+
+check('main.js 通过 chrome.runtime.getManifest() 读版本号',
+    mainJs.includes('chrome.runtime.getManifest().version'));
+check('popup.js 通过 chrome.runtime.getManifest() 读版本号',
+    popupJs.includes('chrome.runtime.getManifest().version'));
+
+// 非扩展环境（jsdom 测试、直接开 index.html）需要兜底常量，这个常量必须和 manifest 一致
+const fallback = mainJs.match(/version:\s*EXT_VERSION\s*\|\|\s*'([\d.]+)'/);
+check('main.js 版本兜底常量与 manifest 一致',
+    !!fallback && fallback[1] === manifest.version,
+    fallback ? '兜底 ' + fallback[1] + ' / manifest ' + manifest.version : '未找到兜底常量');
+
+// 不允许再出现手写死的 UI 版本号（历史 bug：popup 写死 2.4.0）
+check('popup.js 不再有硬编码版本常量', !/const APP_VERSION = '\d/.test(popupJs));
+
+// ---------- 2. 文案键：中英对齐、无冗余、无缺失 ----------
+const langSrc = read('js/lang.js');
+
+function keysOf(lang) {
+    const start = langSrc.indexOf(lang + ': {');
+    if (start < 0) return [];
+    const body = langSrc.slice(start);
+    const end = body.indexOf('\n    }');
+    return [...body.slice(0, end).matchAll(/^\s{8}([A-Za-z0-9_]+):/gm)].map((m) => m[1]);
+}
+
+const zhKeys = keysOf('zh');
+const enKeys = keysOf('en');
+check('lang.js 含 zh / en 两套文案', zhKeys.length > 0 && enKeys.length > 0, zhKeys.length + ' / ' + enKeys.length);
+
+const onlyZh = zhKeys.filter((k) => !enKeys.includes(k));
+const onlyEn = enKeys.filter((k) => !zhKeys.includes(k));
+check('中英文案键完全一致', onlyZh.length === 0 && onlyEn.length === 0,
+    '仅中文 ' + JSON.stringify(onlyZh) + ' 仅英文 ' + JSON.stringify(onlyEn));
+
+const code = ['index.html', 'popup.html', 'js/main.js', 'js/popup.js'].map(read).join('\n');
+const used = new Set();
+for (const m of code.matchAll(/\bt\(\s*'([A-Za-z0-9_]+)'/g)) used.add(m[1]);
+for (const m of code.matchAll(/data-i18n(?:-title|-placeholder)?="([A-Za-z0-9_]+)"/g)) used.add(m[1]);
+
+const missing = [...used].filter((k) => !zhKeys.includes(k));
+check('代码里用到的文案键都有定义', missing.length === 0, JSON.stringify(missing));
+
+const unused = zhKeys.filter((k) => !used.has(k));
+check('没有定义了却没人用的文案键', unused.length === 0, JSON.stringify(unused));
+
+// ---------- 3. 清单文件引用的资源都要真实存在 ----------
+const referenced = []
+    .concat(manifest.icons ? Object.values(manifest.icons) : [])
+    .concat((manifest.content_scripts || []).flatMap((c) => [].concat(c.js || [], c.css || [])));
+const missingFiles = referenced.filter((f) => !fs.existsSync(path.join(ROOT, f)));
+check('manifest 引用的资源文件都存在', missingFiles.length === 0, JSON.stringify(missingFiles));
+
+console.log('\n静态检查：' + (failed === 0 ? '全部通过' : failed + ' 项失败'));
+process.exit(failed === 0 ? 0 : 1);

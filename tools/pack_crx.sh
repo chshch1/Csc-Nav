@@ -36,12 +36,16 @@ mkdir -p "$STAGE" "$DIST"
 # 只把扩展运行需要的文件拷进打包目录（排除仓库产物与密钥）
 command -v rsync >/dev/null 2>&1 \
     && rsync -a --exclude '.git' --exclude 'dist' --exclude '.github' --exclude 'tools' \
+             --exclude 'tests' --exclude 'node_modules' \
              --exclude '*.pem' --exclude '*.crx' --exclude '*.zip' --exclude '.DS_Store' \
-             --exclude 'README.md' --exclude '.gitignore' \
+             --exclude 'README.md' --exclude '.gitignore' --exclude 'package.json' \
+             --exclude 'package-lock.json' \
              "$ROOT/" "$STAGE/" \
     || { ( cd "$ROOT" && tar -cf - --exclude='./.git' --exclude='./dist' --exclude='./.github' \
-             --exclude='./tools' --exclude='*.pem' --exclude='*.crx' --exclude='*.zip' \
-             --exclude='./README.md' --exclude='./.gitignore' . ) | ( cd "$STAGE" && tar -xf - ); }
+             --exclude='./tools' --exclude='./tests' --exclude='./node_modules' \
+             --exclude='*.pem' --exclude='*.crx' --exclude='*.zip' \
+             --exclude='./README.md' --exclude='./.gitignore' \
+             --exclude='./package.json' --exclude='./package-lock.json' . ) | ( cd "$STAGE" && tar -xf - ); }
 
 ARGS=(--pack-extension="$STAGE" --no-message-box)
 if [ -f "$KEY" ]; then

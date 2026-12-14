@@ -58,9 +58,9 @@
 </div>
 
 <!-- 添加弹窗 -->
-<div class="modal" id="addModal">
+<div class="modal" id="addModal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
     <div class="modal-content">
-        <div class="modal-header"><h3 data-i18n="addCard">添加卡片</h3></div>
+        <div class="modal-header"><h3 id="addModalTitle" data-i18n="addCard">添加卡片</h3></div>
         <div class="modal-body">
             <div class="input-group">
                 <label for="addName" data-i18n="nameLabel">名称</label>
@@ -84,13 +84,13 @@
 </div>
 
 <!-- 修改弹窗 -->
-<div class="modal" id="editModal">
+<div class="modal" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
     <div class="modal-content">
-        <div class="modal-header"><h3 data-i18n="editTitle">修改</h3></div>
+        <div class="modal-header"><h3 id="editModalTitle" data-i18n="editTitle">修改</h3></div>
         <div class="modal-body">
             <p class="modal-message"><span data-i18n="editTarget">修改：</span><span class="highlight-edit" id="editTargetName"></span></p>
-            <div class="input-group"><label data-i18n="newName">新名称</label><input type="text" id="editName" data-i18n-placeholder="enterName"></div>
-            <div class="input-group" id="editUrlGroup"><label data-i18n="newUrl">新网址</label><input type="url" id="editUrl" data-i18n-placeholder="enterUrl"></div>
+            <div class="input-group"><label for="editName" data-i18n="newName">新名称</label><input type="text" id="editName" data-i18n-placeholder="enterName"></div>
+            <div class="input-group" id="editUrlGroup"><label for="editUrl" data-i18n="newUrl">新网址</label><input type="url" id="editUrl" data-i18n-placeholder="enterUrl"></div>
         </div>
         <div class="modal-buttons">
             <button class="modal-btn cancel-btn" id="cancelEditBtn" data-i18n="cancel">取消</button>
@@ -100,9 +100,9 @@
 </div>
 
 <!-- 批量删除弹窗 -->
-<div class="modal" id="batchDeleteModal">
+<div class="modal" id="batchDeleteModal" role="dialog" aria-modal="true" aria-labelledby="batchDeleteModalTitle">
     <div class="modal-content">
-        <div class="modal-header"><h3 data-i18n="confirmDelete">确认批量删除</h3></div>
+        <div class="modal-header"><h3 id="batchDeleteModalTitle" data-i18n="confirmDelete">确认批量删除</h3></div>
         <div class="modal-body">
             <p class="modal-message" id="deleteConfirmMsg"><span data-i18n="deleteConfirmPrefix">确定要删除 </span><span class="highlight-delete" id="batchDeleteCount">0</span><span data-i18n="deleteConfirmSuffix"> 个项目吗？<br>（删除文件夹将同时删除其中所有内容，不可撤销）</span></p>
         </div>
@@ -114,7 +114,7 @@
 </div>
 
 <!-- 通用确认弹窗 -->
-<div class="modal" id="confirmModal">
+<div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
     <div class="modal-content">
         <div class="modal-header"><h3 id="confirmModalTitle"></h3></div>
         <div class="modal-body">
@@ -128,14 +128,14 @@
 </div>
 
 <!-- 设置弹窗 -->
-<div class="modal" id="settingsModal">
+<div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-content">
-        <div class="modal-header"><h3>⚙️ <span data-i18n="settingsTitle">个性化设置</span></h3></div>
+        <div class="modal-header"><h3 id="settingsModalTitle">⚙️ <span data-i18n="settingsTitle">个性化设置</span></h3></div>
         <div class="modal-body">
             <!-- 第一行：每行最大卡片数量 + 卡片字体大小 -->
             <div class="settings-row">
                 <div class="settings-group settings-group-half">
-                    <label>
+                    <label for="maxColumnsSlider">
                         <i class="fas fa-border-all"></i> 
                         <span data-i18n="maxColumns">每行最大卡片数量</span>
                         <span class="value-display" id="maxColumnsValue">14</span>
@@ -144,7 +144,7 @@
                     <div class="settings-note" data-i18n="maxColumnsNote">拖动滑块调整（8 ~ 16 列）</div>
                 </div>
                 <div class="settings-group settings-group-half">
-                    <label>
+                    <label for="fontSizeSlider">
                         <i class="fas fa-font"></i> 
                         <span data-i18n="fontSize">卡片字体大小</span>
                         <span class="value-display" id="fontSizeValue">1.5rem</span>
@@ -166,19 +166,19 @@
                     <div class="color-row-single">
                         <div class="color-item-single">
                             <span data-i18n="oddRow">奇数行</span>
-                            <input type="color" id="oddColorPicker" value="#1a3a4a">
+                            <input type="color" id="oddColorPicker" value="#1a3a4a" aria-label="奇数行颜色">
                             <button type="button" id="resetOddColor" class="reset-color-btn" data-i18n-title="resetTitle">↺</button>
                         </div>
                         <div class="color-item-single">
                             <span data-i18n="evenRow">偶数行</span>
-                            <input type="color" id="evenColorPicker" value="#4a2a3a">
+                            <input type="color" id="evenColorPicker" value="#4a2a3a" aria-label="偶数行颜色">
                             <button type="button" id="resetEvenColor" class="reset-color-btn" data-i18n-title="resetTitle">↺</button>
                         </div>
                     </div>
                     <div class="settings-note" data-i18n="colorNote">点击色块选择颜色，实时预览效果</div>
                 </div>
                 <div class="settings-group settings-group-half">
-                    <label>
+                    <label for="opacitySlider">
                         <i class="fas fa-eye"></i> 
                         <span data-i18n="opacity">卡片透明度</span>
                         <span class="value-display" id="opacityValue">60%</span>
@@ -195,7 +195,7 @@
             <!-- 第三行：卡片行间距 + 卡片列间距 -->
             <div class="settings-row">
                 <div class="settings-group settings-group-half">
-                    <label>
+                    <label for="rowGapSlider">
                         <i class="fas fa-arrows-alt-v"></i> 
                         <span data-i18n="rowGap">卡片行间距</span>
                         <span class="value-display" id="rowGapValue">22.0px</span>
@@ -204,7 +204,7 @@
                     <div class="settings-note" data-i18n="rowGapNote">拖动滑块调整（15px ~ 25px，步长0.5px）</div>
                 </div>
                 <div class="settings-group settings-group-half">
-                    <label>
+                    <label for="colGapSlider">
                         <i class="fas fa-arrows-alt-h"></i> 
                         <span data-i18n="colGap">卡片列间距</span>
                         <span class="value-display" id="colGapValue">12.0px</span>
@@ -252,6 +252,7 @@
                     <div class="settings-btn-group">
                         <button id="settingsExportBtn" class="settings-action-btn" data-i18n-title="export"><i class="fas fa-download"></i> <span data-i18n="export">导出</span></button>
                         <button id="settingsImportBtn" class="settings-action-btn" data-i18n-title="import"><i class="fas fa-upload"></i> <span data-i18n="import">导入</span></button>
+                        <button id="settingsUndoImportBtn" class="settings-action-btn" data-i18n-title="undoImport"><i class="fas fa-rotate-left"></i> <span data-i18n="undoImport">撤回导入</span></button>
                     </div>
                     <div class="settings-note" data-i18n="dataNote">导入后将替换当前数据，建议先导出进行备份</div>
                 </div>
@@ -263,7 +264,9 @@
             <div class="settings-group">
                 <label><i class="fas fa-cloud-upload-alt"></i> <span data-i18n="webdavTitle">坚果云 WebDAV 备份</span></label>
                 <div class="webdav-config-row">
+                    <label for="webdavUsername" class="visually-hidden" data-i18n="webdavUsernamePlaceholder">用户名（邮箱）</label>
                     <input type="text" id="webdavUsername" data-i18n-placeholder="webdavUsernamePlaceholder" placeholder="用户名（邮箱）">
+                    <label for="webdavPassword" class="visually-hidden" data-i18n="webdavPasswordPlaceholder">应用密码</label>
                     <input type="password" id="webdavPassword" data-i18n-placeholder="webdavPasswordPlaceholder" placeholder="应用密码">
                     <button id="webdavTestBtn" class="settings-action-btn webdav-btn" data-i18n-title="webdavTest">
                         <i class="fas fa-check-circle"></i> <span data-i18n="webdavTest">测试</span>
@@ -287,9 +290,9 @@
 </div>
 
 <!-- 关于弹窗 -->
-<div class="modal" id="aboutModal">
+<div class="modal" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
     <div class="modal-content">
-        <div class="modal-header"><h3><i class="fas fa-info-circle"></i> <span data-i18n="aboutTitle">关于灵动导航</span></h3></div>
+        <div class="modal-header"><h3 id="aboutModalTitle"><i class="fas fa-info-circle"></i> <span data-i18n="aboutTitle">关于灵动导航</span></h3></div>
         <div class="modal-body">
             <div class="about-info">
                 <p class="about-version" data-i18n="appNameFull">灵动导航 · 书签管家</p>
