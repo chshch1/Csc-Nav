@@ -417,6 +417,42 @@ function cardById(window, id) {
         window.close();
     }
 
+    // ---------- 14. 同一 origin 的卡片只用一张站点图标，其余换成各自的内置图标 ----------
+    {
+        const SEED_SAME = JSON.stringify([
+            { id: 's1', name: '纳思首页', url: 'https://nas.example/', type: 'bookmark' },
+            { id: 's2', name: '网址收藏', url: 'https://nas.example/2', type: 'bookmark' },
+            { id: 's3', name: '计划任务', url: 'https://nas.example/3', type: 'bookmark' },
+            { id: 's4', name: '文件管理', url: 'https://nas.example:5000/', type: 'bookmark' },
+            { id: 's5', name: '百度一下', url: 'https://www.baidu.com', type: 'bookmark' }
+        ]);
+        const window = boot({ seed: SEED_SAME });
+        await wait(350);
+        const doc = window.document;
+        const hasImg = (id) => !!cardById(window, id).querySelector('img.icon-favicon');
+        const builtinOf = (id) => {
+            const i = cardById(window, id).querySelector('i.url-icon');
+            return i ? i.className.replace(' url-icon', '').trim() : '';
+        };
+        check('同 origin 第一张卡保留站点图标', hasImg('s1'));
+        check('同 origin 第二张卡改用内置图标', !hasImg('s2') && /fas fa-/.test(builtinOf('s2')), builtinOf('s2'));
+        check('同 origin 第三张卡改用内置图标', !hasImg('s3') && /fas fa-/.test(builtinOf('s3')), builtinOf('s3'));
+        check('重复卡片的内置图标彼此不同', builtinOf('s2') !== builtinOf('s3'),
+            builtinOf('s2') + ' / ' + builtinOf('s3'));
+        const tip = cardById(window, 's2').querySelector('i.url-icon').getAttribute('title') || '';
+        check('替换后的图标带悬停说明', /站点图标|site icon/.test(tip), tip.slice(0, 30));
+        check('同主机不同端口的应用仍保留各自站点图标（origin 含端口）', hasImg('s4'));
+        check('其他 origin 不受影响', hasImg('s5'));
+
+        // 手动指定 favicon 的卡片不参与去重（用户明确要这张）
+        const manual = JSON.stringify({ s2: { type: 'favicon' } });
+        const w2 = boot({ seed: SEED_SAME, manual: manual });
+        await wait(350);
+        check('手动指定「使用站点图标」时不再被去重', !!cardById(w2, 's2').querySelector('img.icon-favicon'));
+        w2.close();
+        window.close();
+    }
+
     const passed = results.filter(Boolean).length;
     console.log('\n' + passed + '/' + results.length + ' passed');
     process.exit(passed === results.length ? 0 : 1);

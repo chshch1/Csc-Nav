@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.8',
+        version: EXT_VERSION || '0.4.9',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -399,6 +399,17 @@ function getHostOfUrl(url) {
     }
 }
 
+// Chrome 的图标缓存是按 origin（协议 + 主机 + 端口）存的，同一 origin 的卡片拿到的必然是同一张图。
+// 去重时必须以 origin 为单位：端口不同 = 不同的应用，各自的图标要留着。
+function getOriginOfUrl(url) {
+    try {
+        const u = new URL(url);
+        return u.protocol + '//' + u.host;
+    } catch (e) {
+        return '';
+    }
+}
+
 // 8×8 缩略图的原始像素串，用来判断两张图标是不是同一张
 function computeImageSignature(img) {
     try {
@@ -448,7 +459,7 @@ function getDefaultFaviconSignature() {
 }
 
 // 优先级：手动指定 > 该档默认（自动=站点图标→内置图标 / 手选=内置图标 / 字母块=首字母）
-function buildCardIconHtml(item, iconMode) {
+function buildCardIconHtml(item, iconMode, seenOrigins) {
     const manual = getManualIcon(item.id);
     if (manual) {
         if (manual.type === 'fa' && manual.value) {
@@ -472,7 +483,19 @@ function buildCardIconHtml(item, iconMode) {
 
     // auto：站点图标优先，取不到时由 onerror 回退到内置图标
     const faviconUrl = getFaviconUrl(item.url);
-    if (faviconUrl) return buildFaviconImgHtml(faviconUrl, iconClass, item.url);
+    if (faviconUrl) {
+        // 同一 origin 只让排在前面的那张卡用站点图标；后面重复的用内置图标，
+        // 否则十来张卡片长得一模一样（同一个 NAS 下的一排应用最典型）。
+        const originKey = getOriginOfUrl(item.url);
+        if (seenOrigins && originKey) {
+            if (seenOrigins.has(originKey)) {
+                return '<i class="' + iconClass + ' url-icon" title="' +
+                    escapeHtml(t('iconSameOriginTip')) + '"></i>';
+            }
+            seenOrigins.add(originKey);
+        }
+        return buildFaviconImgHtml(faviconUrl, iconClass, item.url);
+    }
     return '<i class="' + iconClass + ' url-icon"></i>';
 }
 
@@ -2770,6 +2793,7 @@ function clearStatsCloseTimer() {
         const grid = document.getElementById('urlList');
         if (!grid) return;
         const iconMode = getSettings().iconMode || 'auto';
+        const seenOrigins = new Set(); // 本轮渲染里已经用过站点图标的 origin
         grid.innerHTML = '';
 
         if (items.length === 0) {
@@ -2797,7 +2821,7 @@ function clearStatsCloseTimer() {
             card.setAttribute('role', 'link');
             card.setAttribute('aria-label', item.name + (isFolderItem ? '' : ' ' + (item.domain || extractDomain(item.url))));
 
-            const iconHtml = buildCardIconHtml(item, iconMode);
+            const iconHtml = buildCardIconHtml(item, iconMode, seenOrigins);
 
             let innerHtml = '<div class="url-card-content">' + iconHtml + '<span class="url-name">' + escapeHtml(item.name) + '</span>';
             if (isFolderItem) {

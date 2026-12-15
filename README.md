@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-215%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-223%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：215 项断言（16 项静态检查 + 199 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：223 项断言（16 项静态检查 + 207 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -62,6 +62,7 @@
 - **自动（默认）**：读取 Chrome 本机图标缓存里的真实站点图标；取不到、加载失败、或是 Chrome 统一返回的那张灰色默认地球图时，回退到按名称哈希分配的内置 FontAwesome 图标，不会让一排卡片长得一模一样。
 - **手选**：只用手动指定的图标 + 内置图标池，不请求站点图标，风格统一。
 - **手动覆盖层**：右键卡片 →「选择图标」，可从内置图标库里挑一个，或改用该站点自己的图标，也可「恢复自动」。手动指定的图标在两档里都优先。
+- **同站点只留一张站点图标**：Chrome 的图标缓存按 origin（协议 + 主机 + 端口）存，同一 origin 的卡片拿到的必然是同一张图，一排十来张卡会长得一模一样（同一个 NAS 下的多个应用最典型）。现在同一 origin 只有排在最前的那张用站点图标，其余改用各自的内置图标，图标带悬停说明；端口不同视为不同应用，各自的图标保留。手动指定「使用站点图标」的卡片不参与去重
 - **图标库去重**：已经被别的卡片手选走的图标不再出现在选择器里（选中卡片自己那个例外，留着是为了看得见「我现在用的是哪个」），并在顶部提示被藏起了几个、悬停可看归属；对应卡片「恢复自动」或删除后，图标自动回到库里。只统计手动层，自动分配是哈希算的、数量多，算进去会把库清空。
 - 文件夹图标固定为黄色文件夹，不受档位影响。
 - 站点图标先隐形、确认不是默认地球图后再显示，避免一批灰地球闪一下；换掉之后还会后台复查一次，真图标抓到了自动换回来。
@@ -201,7 +202,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 215 项断言，无需浏览器
+npm test         # 223 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -212,7 +213,7 @@ npm test         # 215 项断言，无需浏览器
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
-| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库去重与释放归还 |
+| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库去重与释放归还、同 origin 站点图标去重 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
 | `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档与 `auto` 回落、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
 
@@ -248,6 +249,15 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.9（2026-12-15）
+
+同一个站点的一排卡片不再长得一模一样。
+
+- **背景**：这次截图里 `ccgec.xx.kg` 那排「纳思首页 / 网址收藏 / 计划任务」看着像地球标，其实是这个 NAS 自己的站点图标（放大看是白底 + 蓝色 nas 字样）。Chrome 的图标缓存按 **origin（协议 + 主机 + 端口）** 存，同一个 origin 下的卡片拿到的必然是同一张图，所以它们必然同款——不是取图失败
+- **改法**：`buildCardIconHtml` 增加 `seenOrigins`，每轮渲染重置；同一 origin 只有排在最前的那张卡用站点图标，其余改用各自的内置图标（内置图标本身按名称哈希去重，彼此不同），图标 `title` 提示「同一站点已有卡片显示站点图标，重复的这张改用内置图标；右键可单独指定」
+- **边界**：按 origin 而非 hostname 去重，端口不同算不同应用（`nas.example` 与 `nas.example:5000` 各留各的图）；手动指定「使用站点图标」的卡片不参与去重；文件夹不参与
+- **测试**：`tests/icons.js` 新增 8 项（第一张保留 / 后两张换内置 / 内置彼此不同 / 有关联提示 / 不同端口保留 / 其他 origin 不受影响 / 手动 favicon 不被去重），55 → 63 项；总数 215 → 223 全绿
 
 ### v0.4.8（2026-12-15）
 
