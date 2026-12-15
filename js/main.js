@@ -173,10 +173,11 @@ function restoreIconMapsFromSnapshot(iconObj, manualObj) {
             usedIconSet.add(ic);
         }
     });
-    availableIcons = shuffleArray(ICON_POOL.filter(ic => !usedIconSet.has(ic)));
-    saveIconMap();
+    // 手动层要先落位，再算可用池：否则池子会把手动占用的图标也发出去
     manualIconMap = (manualObj && typeof manualObj === 'object') ? manualObj : {};
     saveManualIconMap();
+    rebuildAvailableIcons();
+    saveIconMap();
 }
 
 function undoLastDelete() {
@@ -238,6 +239,7 @@ function setManualIcon(id, entry) {
     manualIconMap[String(id)] = entry;
     saveManualIconMap();
     mirrorSet(MANUAL_ICON_KEY, JSON.parse(JSON.stringify(manualIconMap)));
+    rebuildAvailableIcons();
 }
 
 function clearManualIcon(id) {
@@ -246,12 +248,46 @@ function clearManualIcon(id) {
     delete manualIconMap[key];
     saveManualIconMap();
     mirrorSet(MANUAL_ICON_KEY, JSON.parse(JSON.stringify(manualIconMap)));
+    rebuildAvailableIcons();
 }
 
 function clearAllManualIcons() {
     manualIconMap = {};
     try { localStorage.removeItem(MANUAL_ICON_KEY); } catch (e) {}
     mirrorSet(MANUAL_ICON_KEY, {});
+    rebuildAvailableIcons();
+}
+
+// 手动层占用的内置图标（只算还活着的卡片）：自动分配必须避开，
+// 否则「A 卡手选了星星」之后，新加的卡照样可能被自动分到星星，两张卡撞在一起。
+function getManuallyUsedIcons(excludeId) {
+    const used = new Set();
+    const ids = Object.keys(manualIconMap);
+    if (ids.length === 0) return used;
+    let alive = null;
+    try {
+        alive = new Set(getList().map(v => String(v.id)));
+    } catch (e) {
+        alive = null;   // 列表读不出来时不做存活过滤：宁可多避让，也不要撞图标
+    }
+    for (let id of ids) {
+        const entry = manualIconMap[id];
+        if (!entry || entry.type !== 'fa' || !ICON_POOL.includes(entry.value)) continue;
+        if (alive && !alive.has(String(id))) continue;
+        if (excludeId !== undefined && String(id) === String(excludeId)) continue;
+        used.add(entry.value);
+    }
+    return used;
+}
+
+// availableIcons 的权威口径：ICON_POOL − 自动已用 − 手动占用。
+// 手动选、清、全清、恢复快照之后都要重算，否则池子和真实占用会脱节。
+function rebuildAvailableIcons() {
+    const manualUsed = getManuallyUsedIcons();
+    const free = ICON_POOL.filter(ic => !usedIconSet.has(ic) && !manualUsed.has(ic));
+    const kept = availableIcons.filter(ic => free.indexOf(ic) > -1);
+    const added = free.filter(ic => kept.indexOf(ic) === -1);
+    availableIcons = shuffleArray(kept.concat(added));
 }
 
 // ==================== 图标系统初始化 ====================
@@ -284,8 +320,8 @@ function initIconSystem() {
         iconMap.delete(id);
     }
 
-    // 3. 计算剩余可用图标并打乱
-    availableIcons = shuffleArray(ICON_POOL.filter(ic => !usedIconSet.has(ic)));
+    // 3. 计算剩余可用图标并打乱（自动层已用 + 手动层已选的都排除）
+    rebuildAvailableIcons();
 
     // 4. 保存映射
     saveIconMap();
@@ -324,16 +360,19 @@ function assignIcon(id, fallbackName) {
         }
     }
 
-    // 3. 需要分配新图标
+    // 3. 需要分配新图标：手动层选走的先从候选池里剔掉（清掉手动时 rebuildAvailableIcons 会补回）
+    const manualUsed = getManuallyUsedIcons();
+    if (manualUsed.size > 0) {
+        availableIcons = availableIcons.filter(ic => !manualUsed.has(ic));
+    }
     if (availableIcons.length === 0) {
-        const remaining = ICON_POOL.filter(ic => !usedIconSet.has(ic));
+        let remaining = ICON_POOL.filter(ic => !usedIconSet.has(ic) && !manualUsed.has(ic));
         if (remaining.length === 0) {
+            // 池子真的不够用了才允许复用；复用也不碰手动选走的那些
             usedIconSet.clear();
-            availableIcons = [...ICON_POOL];
-        } else {
-            availableIcons = remaining;
+            remaining = ICON_POOL.filter(ic => !manualUsed.has(ic));
         }
-        shuffleArray(availableIcons);
+        availableIcons = shuffleArray(remaining);
     }
 
     let chosen;
@@ -663,6 +702,8 @@ function scheduleFaviconRetry(placeholder, faviconSrc, fallbackClass, host, atte
 function syncIconMapWithItems(items) {
     const currentIds = new Set(items.map(i => String(i.id)));
     let needSave = false;
+    // 回收时不能把手动层还占着的图标放回池子，否则等于自己给自己制造重复
+    const manualUsed = getManuallyUsedIcons();
 
     // 移除已删除的图标映射
     for (let key of iconMap.keys()) {
@@ -671,8 +712,8 @@ function syncIconMapWithItems(items) {
             usedIconSet.delete(icon);
             iconMap.delete(key);
             needSave = true;
-            // 修复：检查是否已存在，避免重复添加
-            if (!availableIcons.includes(icon) && ICON_POOL.includes(icon)) {
+            // 修复：检查是否已存在，避免重复添加；手动层占用的也不回收
+            if (!availableIcons.includes(icon) && ICON_POOL.includes(icon) && !manualUsed.has(icon)) {
                 availableIcons.push(icon);
             }
         }
