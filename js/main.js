@@ -25,8 +25,6 @@
     // 亮色主题下的默认卡片交替底色（与深色档分开存，切主题不会互相覆盖用户自选色）
     const DEFAULT_LIGHT_ODD_COLOR = "#ffffff";
     const DEFAULT_LIGHT_EVEN_COLOR = "#dbe7f5";
-    // 可选的排序档位：手动（拖拽）/ 最近使用 / 创建时间 / 名称
-    const SORT_MODES = ['manual', 'recent', 'created', 'name'];
     const MAX_HISTORY = 10;
 
     // 版本号唯一权威来源是 manifest.json：CI 用 tag 校准后，界面自动跟着变，不用再改代码
@@ -40,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.0',
+        version: EXT_VERSION || '0.4.1',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -886,8 +884,6 @@ function applyLanguage() {
             fontSize: DEFAULT_FONT_SIZE,
             // 卡片图标：auto = 站点图标优先 / manual = 只用内置或手动图标 / letter = 首字母块
             iconMode: 'auto',
-            // 卡片排序：manual = 拖拽顺序（默认）/ recent = 最近使用 / created = 创建时间 / name = 名称
-            sortMode: 'manual',
             // 主题：dark 深色（默认）/ light 亮色 / auto 跟随系统
             theme: 'dark',
             // 亮色档的卡片交替底色，单独存一套，避免切主题时把用户自选色冲掉
@@ -1005,93 +1001,6 @@ function applyLanguage() {
         return getSettings()[colorFieldName(which)] || fallback;
     }
 
-    // ==================== 排序策略 ====================
-    function getSortMode() {
-        const mode = getSettings().sortMode;
-        return SORT_MODES.indexOf(mode) >= 0 ? mode : 'manual';
-    }
-
-    function compareByName(a, b) {
-        const locale = currentLang === 'zh' ? 'zh-Hans-CN' : 'en';
-        return String(a.name || '').localeCompare(String(b.name || ''), locale, { numeric: true, sensitivity: 'base' });
-    }
-
-    // 按当前档位排序：文件夹始终靠前，档位只决定同类型内部先后；manual 档原样返回
-    function sortItemsByMode(items) {
-        const mode = getSortMode();
-        if (mode === 'manual' || !Array.isArray(items)) return items;
-        const list = items.slice();
-        const byType = function(a, b) {
-            const av = isFolder(a) ? 0 : 1;
-            const bv = isFolder(b) ? 0 : 1;
-            return av - bv;
-        };
-        let cmp;
-        if (mode === 'name') {
-            cmp = compareByName;
-        } else if (mode === 'created') {
-            cmp = function(a, b) { return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0); };
-        } else {
-            // 最近使用：从新到旧，没使用记录的排最后
-            cmp = function(a, b) { return (Number(b.lastUsedAt) || 0) - (Number(a.lastUsedAt) || 0); };
-        }
-        return list.sort(function(a, b) {
-            return byType(a, b) || cmp(a, b) || compareByName(a, b);
-        });
-    }
-
-    function updateSortModeButtons() {
-        const mode = getSortMode();
-        const group = document.getElementById('sortModeGroup');
-        if (!group) return;
-        group.querySelectorAll('button[data-sort-mode]').forEach(function(btn) {
-            btn.classList.toggle('active', btn.dataset.sortMode === mode);
-        });
-    }
-
-    // 非手动档位下拖拽没有意义（拖完会被立刻重新排序），直接停用并给出提示样式
-    function updateSortableState() {
-        const manual = getSortMode() === 'manual';
-        const grid = document.getElementById('urlList');
-        if (grid) grid.classList.toggle('sort-locked', !manual);
-        if (sortable && typeof sortable.option === 'function') {
-            sortable.option('disabled', !manual);
-        }
-    }
-
-    // ==================== 时间戳 ====================
-    // 老数据没有 createdAt：按现有顺序补成递增时间，保证切到「创建时间」档位时顺序不乱跳
-    function backfillCreatedAt() {
-        const list = getList();
-        let changed = false;
-        const base = Date.now() - list.length * 1000;
-        list.forEach(function(item, idx) {
-            if (!item || typeof item !== 'object') return;
-            if (!item.createdAt) {
-                item.createdAt = base + idx * 1000;
-                changed = true;
-            }
-        });
-        if (changed) saveList(list);
-        return list;
-    }
-
-    // 打开卡片时记一笔使用时间，「最近使用」档位才有数据
-    function markItemUsed(itemId) {
-        if (itemId === undefined || itemId === null) return;
-        const list = getList();
-        const idx = list.findIndex(function(v) { return String(v.id) === String(itemId); });
-        if (idx === -1) return;
-        list[idx].lastUsedAt = Date.now();
-        saveList(list);
-    }
-
-    function openItem(item, where) {
-        if (!item || !item.url) return;
-        markItemUsed(item.id);
-        openUrlIn(item.url, where);
-    }
-
     // 打开某个文件夹下一层的全部书签（后台标签页；只开一层，不递归）
     function getFolderChildren(folderId, allItems) {
         const list = allItems || getList();
@@ -1099,7 +1008,7 @@ function applyLanguage() {
     }
 
     function openAllInFolder(folderId, where) {
-        const children = sortItemsByMode(getFolderChildren(folderId));
+        const children = getFolderChildren(folderId);
         const targets = children.filter(function(child) { return !isFolder(child) && child.url; });
         if (targets.length === 0) {
             showMessage(t('msgFolderOpenAllEmpty'), true);
@@ -1119,9 +1028,7 @@ function applyLanguage() {
         applyMaxColumnsSetting(settings.maxColumns);
         applyRowColors();
         updateIconModeButtons();
-        updateSortModeButtons();
         updateThemeButtons();
-        updateSortableState();
     }
 
     function applyMaxColumnsSetting(maxCol) {
@@ -1242,10 +1149,10 @@ function applyLanguage() {
             });
         }
         if (currentFolderId === null) {
-            return sortItemsByMode(items.filter(item => !item.parentId));
+            return items.filter(item => !item.parentId);
         }
         const targetId = String(currentFolderId);
-        return sortItemsByMode(items.filter(item => String(item.parentId) === targetId));
+        return items.filter(item => String(item.parentId) === targetId);
     }
 
     function getAllDescendantIds(parentId, allItems) {
@@ -1272,8 +1179,6 @@ function applyLanguage() {
     function addItem(item) {
         const list = getList();
         item.id = generateId();
-        // 创建时间戳：排序档位「创建时间」和排序稳定性都靠它
-        if (!item.createdAt) item.createdAt = Date.now();
         list.push(normalizeParentId(item));
         // 存储写失败（配额满 / 隐私模式）时返回 null，让调用方不要报“添加成功”
         return saveList(list) ? list : null;
@@ -2031,7 +1936,7 @@ function bindModalFocusTrap() {
         ids.forEach(function(id) {
             const item = allItems.find(v => String(v.id) === String(id));
             if (!item || isFolder(item) || !item.url) return;
-            openItem(item, 'background');
+            openUrlIn(item.url, 'background');
             opened++;
         });
         if (opened > 0) showMessage(t('msgOpenedTabs', { count: opened }), false);
@@ -2398,8 +2303,6 @@ function clearStatsCloseTimer() {
 
         sortable = new Sortable(grid, {
             animation: 200,
-            // 非手动排序档位下先禁用，切回「手动」再由 updateSortableState 打开
-            disabled: getSortMode() !== 'manual',
             draggable: '.url-card',
             ghostClass: 'sortable-ghost',
             forceFallback: true,
@@ -2747,9 +2650,9 @@ function clearStatsCloseTimer() {
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
         } else {
-            items.push({ label: t('open'), action: () => openItem(item, 'tab') });
-            items.push({ label: t('openInBackground'), action: () => openItem(item, 'background') });
-            items.push({ label: t('openInNewWindow'), action: () => openItem(item, 'window') });
+            items.push({ label: t('open'), action: () => openUrlIn(item.url, 'tab') });
+            items.push({ label: t('openInBackground'), action: () => openUrlIn(item.url, 'background') });
+            items.push({ label: t('openInNewWindow'), action: () => openUrlIn(item.url, 'window') });
             items.push({ label: t('addHere'), action: () => openAddModal(currentFolderId) });
             items.push({ label: t('copy'), action: () => copyUrl(item.url) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
@@ -2953,9 +2856,8 @@ function clearStatsCloseTimer() {
                 if (isFolderItem) {
                     navigateToFolder(item.id);
                 } else if (item.url) {
-                    // 走 openItem 而不是直接 openUrl，是为了顺手记一笔「最近使用」
                     const where = e && e.shiftKey ? 'window' : (e && (e.ctrlKey || e.metaKey) ? 'background' : 'tab');
-                    openItem(item, where);
+                    openUrlIn(item.url, where);
                 }
             });
 
@@ -2964,7 +2866,7 @@ function clearStatsCloseTimer() {
                 if (e.button !== 1 || isFolderItem || deleteMode || editMode) return;
                 if (!item.url) return;
                 e.preventDefault();
-                openItem(item, 'background');
+                openUrlIn(item.url, 'background');
             });
 
             card.addEventListener('contextmenu', function(e) {
@@ -2986,7 +2888,6 @@ function clearStatsCloseTimer() {
         applyMaxColumnsSetting(getSettings().maxColumns);
         applyRowColors();
         updateBtnActiveState();
-        updateSortableState();
     }
 
     // ==================== 文件夹导航 ====================
@@ -3972,7 +3873,6 @@ function clearStatsCloseTimer() {
             // 色板跟随当前主题：深色编辑 oddColor/evenColor，亮色编辑 lightOddColor/lightEvenColor
             if (oddPicker) oddPicker.value = getActiveColor('odd');
             if (evenPicker) evenPicker.value = getActiveColor('even');
-            updateSortModeButtons();
             updateThemeButtons();
             if (rowGapSlider) rowGapSlider.value = settings.rowGap || DEFAULT_ROW_GAP;
             if (rowGapValue) rowGapValue.innerText = (settings.rowGap || DEFAULT_ROW_GAP).toFixed(1) + 'px';
@@ -4117,20 +4017,6 @@ function clearStatsCloseTimer() {
                     settings.iconMode = btn.dataset.iconMode;
                     saveSettings(settings);
                     updateIconModeButtons();
-                    refreshList();
-                });
-            });
-        }
-        const sortModeGroup = document.getElementById('sortModeGroup');
-        if (sortModeGroup) {
-            sortModeGroup.querySelectorAll('button[data-sort-mode]').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    const settings = getSettings();
-                    if (getSortMode() === btn.dataset.sortMode) return;
-                    settings.sortMode = btn.dataset.sortMode;
-                    saveSettings(settings);
-                    updateSortModeButtons();
-                    updateSortableState();
                     refreshList();
                 });
             });
@@ -4302,15 +4188,6 @@ function clearStatsCloseTimer() {
             if (seen.has(id)) return;
             seen.add(id);
             const out = { id: id, name: name, type: type };
-            // 时间戳要跟着数据走，否则导入/云端恢复后「最近使用」「创建时间」两档全乱
-            const createdAt = Number(item.createdAt);
-            if (item.createdAt !== undefined && item.createdAt !== null && !isNaN(createdAt) && createdAt > 0) {
-                out.createdAt = createdAt;
-            }
-            const lastUsedAt = Number(item.lastUsedAt);
-            if (item.lastUsedAt !== undefined && item.lastUsedAt !== null && !isNaN(lastUsedAt) && lastUsedAt > 0) {
-                out.lastUsedAt = lastUsedAt;
-            }
             if (type === 'bookmark') {
                 const url = typeof item.url === 'string' ? item.url.trim() : '';
                 out.url = url;
@@ -4706,8 +4583,6 @@ function startApp() {
     // 【关键】先初始化图标系统（从 localStorage 恢复映射）
     initIconSystem();
 
-    // 老数据没有 createdAt，先按现有顺序补齐，「创建时间」档位才有依据
-    backfillCreatedAt();
     applyTheme();
 
     bindCoreEvents();

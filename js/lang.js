@@ -201,13 +201,7 @@ const LANG_DATA = {
         iconModeLetter: '字母块',
         iconModeNote: '自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标；字母块：一律首字母块。右键卡片可单独指定图标。',
 
-        // 排序与主题
-        sortModeTitle: '卡片排序',
-        sortModeManual: '手动',
-        sortModeRecent: '最近使用',
-        sortModeCreated: '创建时间',
-        sortModeName: '名称',
-        sortModeNote: '手动 = 自己拖拽的顺序；其余档位按规则自动排列，此时拖拽会临时停用。',
+        // 主题
         themeTitle: '界面主题',
         themeDark: '深色',
         themeLight: '亮色',
@@ -470,13 +464,7 @@ const LANG_DATA = {
         iconModeLetter: 'Letters',
         iconModeNote: 'Auto: use the real site icon, falling back to a built-in icon; Manual: only your picked and built-in icons; Letters: always a letter block. Right-click a card to pick an icon.',
 
-        // Sorting & theme
-        sortModeTitle: 'Card order',
-        sortModeManual: 'Manual',
-        sortModeRecent: 'Recently used',
-        sortModeCreated: 'Created',
-        sortModeName: 'Name',
-        sortModeNote: 'Manual keeps your drag order; other modes sort automatically and temporarily disable dragging.',
+        // Theme
         themeTitle: 'Theme',
         themeDark: 'Dark',
         themeLight: 'Light',

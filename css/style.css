@@ -1477,10 +1477,6 @@ html[data-theme="light"] .batch-bar {
     color: #1e293b;
 }
 
-/* 非手动排序档位下不让拖：视觉上直接给出「拖不动」的反馈 */
-.url-grid.sort-locked .url-card { cursor: pointer; }
-.url-grid.sort-locked .url-card:active { transform: none; }
-
 /* 搜索建议里的「用百度搜索」一行 */
 .search-suggestions .suggestion-item.suggestion-engine { color: #94a3b8; }
 .search-suggestions .suggestion-item.suggestion-engine .suggestion-icon { color: #60a5fa; }
@@ -1544,6 +1540,6 @@ html[data-theme="light"] .settings-action-btn {
 html[data-theme="light"] .settings-action-btn:hover { background: #d3dce8; filter: none; }
 html[data-theme="light"] .settings-action-btn.active { background: #3b82f6; color: #fff; }
 html[data-theme="light"] .modal-btn.cancel-btn { background: #e2e8f0; color: #334155; }
-/* 排序档位 4 个按钮比图标档位多一个：允许换行，别把标签挤成一条 */
+/* 档位按钮允许换行，窄面板下别把标签挤成一条 */
 .settings-btn-group { flex-wrap: wrap; }
 .settings-btn-group .settings-action-btn { min-width: 72px; }

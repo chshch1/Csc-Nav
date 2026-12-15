@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-197%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-193%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：197 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：193 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -51,7 +51,6 @@
 - **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；删除两步确认，删除文件夹级联删除其下全部内容。
 - **文件夹导航**：点卡片进入、`Backspace` 返回上级、顶部按钮自动变「主页」；单层目录，不做无限嵌套。
 - **拖拽排序**：拖动调整位置与跨目录顺序；拖到文件夹卡片上停留 0.8 秒弹确认后移入。
-- **排序档位**：设置里可选「手动（默认，拖拽顺序）/ 最近使用 / 创建时间 / 名称」；后三档按规则自动排列（文件夹始终靠前），此时拖拽自动停用。每张卡片都记 `createdAt`，打开时更新 `lastUsedAt`，老数据首次启动会按原顺序补齐时间戳。
 - **打开方式**：左键 = 新前台标签；`Ctrl`/`Cmd` + 左键、中键 = 后台标签；`Shift` + 左键 = 新窗口；右键菜单里也有同样三项。
 - **右键菜单**：打开 / 后台打开 / 新窗口打开、在此新建、复制链接、选择图标、修改、删除、移入 / 移出文件夹。
 - **文件夹「打开全部」**：右键文件夹或在文件夹内空白处右键 →「打开全部（后台标签）」，把该层书签一次性开进后台标签页（只开一层，不递归、不含子文件夹）。
@@ -161,7 +160,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
 | 拖拽 | Sortable.js 1.15.0（MIT，本地引用）；非手动排序档自动 `disabled` |
 | 拼音 | `js/pinyin.js`：拼音边界表取自 AOSP HanziToPinyin（Apache-2.0），经 tiny-pinyin v1.3.2（MIT）整理；运行时只做 `Intl.Collator('zh-CN')` 二分，不加载整本字典 |
-| 排序 / 主题 | 卡片自带 `createdAt` / `lastUsedAt`，四档排序由 `sortItemsByMode` 统一处理；主题用 `data-theme` + CSS 变量，`auto` 监听 `prefers-color-scheme` |
+| 主题 | `data-theme` + CSS 变量，`auto` 档监听 `prefers-color-scheme` 实时切换；卡片顺序始终是存储顺序（拖拽决定），不做自动排序 |
 | 无障碍 | 搜索框 combobox 语义 + 方向键导航，Toast `aria-live`，弹窗焦点陷阱与焦点归位 |
 | 权限 | `storage`、`favicon`、`https://dav.jianguoyun.com/*`（无 `tabs`、无 `<all_urls>`、无书签权限） |
 | 签名 | `key.pem`（gitignore，CI 走 `CRX_KEY` secret），扩展 ID `bdlacgfldlahjkhfnjjgmeaokmaaabkl` |
@@ -202,7 +201,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 197 项断言，纯 jsdom，无需浏览器
+npm test         # 193 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -215,7 +214,7 @@ npm test         # 197 项断言，纯 jsdom，无需浏览器
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
 | `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
-| `tests/p1p2.js` | 排序四档与时间戳、搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题三档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」 |
+| `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题三档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
 
 ### 发版
 
@@ -250,11 +249,20 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 
 ## 📝 更新日志
 
+### v0.4.1（2026-12-15）
+
+按需求**取消卡片排序功能**，顺序重新只由拖拽决定。
+
+- **移除排序档位**：设置面板里的「卡片排序」（手动 / 最近使用 / 创建时间 / 名称）整块删除，相关的中英文案、`.sort-locked` 样式、`sortItemsByMode` 与按钮高亮逻辑一并清掉，渲染顺序回到「存储顺序 = 拖拽顺序」
+- **不再写时间戳**：`createdAt` / `lastUsedAt` 只服务于排序，随功能一起撤销——新建卡片不再打时间戳，打开卡片不再回写本地存储（顺带少了一次每次点击的 `localStorage` 写入）
+- **数据兼容**：老数据里已存在的 `createdAt` / `lastUsedAt` 字段不读不删，`sanitizeItems` 也不再特意透传，导入导出不受影响
+- **测试**：`tests/p1p2.js` 43 → 39 项，删掉排序档位断言，新增 7 条「排序已移除」守护断言（无排序 UI、渲染顺序等于存储顺序、打开不写 `lastUsedAt`、新建不写 `createdAt`、无 `sort-locked`），总数 197 → 193 全绿
+
 ### v0.4.0（2026-12-15）
 
 按改进清单的「P1 高价值中成本 3–6」+「P2 体验打磨 3、4、6」一次性落地 7 项。
 
-- **排序策略（P1-3）**：卡片新增 `createdAt` / `lastUsedAt` 时间戳（打开卡片即记录，`sanitizeItems` 会放行、导入和云端恢复都不再丢），设置里四档「手动 / 最近使用 / 创建时间 / 名称」，非手动档自动停用拖拽并给 `sort-locked` 样式；老数据首启动按原顺序补齐时间戳
+- **排序策略（P1-3）**：~~卡片新增 `createdAt` / `lastUsedAt` 时间戳，设置里四档「手动 / 最近使用 / 创建时间 / 名称」，非手动档自动停用拖拽~~ —— 该功能已在 v0.4.1 按需求整体移除
 - **搜索升级（P1-4）**：建议改成分级打分——完全同名 → 名称前缀 → 拼音首字母前缀 → 名称包含 → 拼音首字母包含 → 域名包含；新增 `js/pinyin.js`（AOSP HanziToPinyin 411 个拼音边界表 + `Intl.Collator('zh-CN')` 二分，3KB、离线、免打包），`hxgy` 可命中「化学工业」；下拉底部固定一行「用百度搜索『关键词』」
 - **WebDAV 版本化（P1-5）**：备份时额外归档到 `Lingdong/versions/lingdong_nav_YYYYMMDD-HHmmss.json`，云端自动只留最近 5 份（PROPFIND 列目录 + DELETE 清最旧）；新增「历史版本」按钮，列出远端快照（时间 + 大小，最新一份带标记），点任意一份即下载并走原有恢复确认流程
 - **亮色 / 跟随系统主题（P1-6）**：`theme = dark / light / auto` 三档，`data-theme` + 一套独立的浅色卡片底色，工具栏、搜索框、下拉、弹窗、Toast、右键菜单、批量条同步换色；`auto` 监听 `prefers-color-scheme` 实时切换，深浅两套交替底色分开存（`lightOddColor` / `lightEvenColor`），互不覆盖

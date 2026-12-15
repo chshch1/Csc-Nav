@@ -1,6 +1,6 @@
-// P1-3~6 / P2-3·4·6 批改动回归：
-// 排序档位与时间戳、搜索升级（前缀优先 / 拼音首字母 / 百度兜底）、WebDAV 版本化、
-// 亮色与跟随系统主题、搜索框 combobox 语义、Toast aria-live、文件夹「打开全部」
+// P1-4~6 / P2-3·4·6 批改动回归：
+// 搜索升级（前缀优先 / 拼音首字母 / 百度兜底）、WebDAV 版本化、亮色与跟随系统主题、
+// 搜索框 combobox 语义、Toast aria-live、文件夹「打开全部」，以及「排序功能已移除」的守护断言
 const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
@@ -93,63 +93,33 @@ function openSettings(window) {
 }
 
 (async () => {
-    // ---------- 1. 时间戳补全 ----------
-    {
-        const window = boot();
-        await wait(400);
-        const list = stored(window);
-        check('老数据启动后补出 createdAt', list.every((v) => typeof v.createdAt === 'number' && v.createdAt > 0),
-            list.map((v) => v.id + ':' + v.createdAt).join(' '));
-        const ordered = list.slice().sort((a, b) => a.createdAt - b.createdAt).map((v) => v.id);
-        check('补出的创建时间保持原有顺序', JSON.stringify(ordered) === JSON.stringify(['f1', 'b1', 'b2', 'b3']), ordered.join(','));
-        window.close();
-    }
-
-    // ---------- 2. 排序档位 ----------
+    // ---------- 1. 排序功能已移除：始终是拖拽（存储）顺序 ----------
     {
         const window = boot({ lang: 'zh' });
         await wait(400);
         const doc = window.document;
         openSettings(window);
         await wait(150);
-        const sortBtns = doc.querySelectorAll('#sortModeGroup button[data-sort-mode]');
-        check('设置里出现 4 个排序档位', sortBtns.length === 4, Array.from(sortBtns).map((b) => b.dataset.sortMode).join(','));
-        check('默认档位是「手动」', doc.querySelector('#sortModeGroup button.active').dataset.sortMode === 'manual');
-        check('手动档不锁拖拽', !doc.getElementById('urlList').classList.contains('sort-locked'));
+        check('设置面板不再有排序档位', doc.querySelectorAll('#sortModeGroup button[data-sort-mode]').length === 0);
+        check('设置里也没有「卡片排序」字样', !/卡片排序|Card order/.test(doc.getElementById('settingsModal').textContent));
+        doc.getElementById('closeSettingsBtn').click();
+        await wait(120);
 
-        doc.querySelector('#sortModeGroup button[data-sort-mode="name"]').click();
-        await wait(200);
-        check('切到「名称」档后写进设置', JSON.parse(window.localStorage.getItem('nav_settings')).sortMode === 'name');
-        // 中文界面按拼音排序：百度(b) → 化学工业(h) → GitHub（拉丁字母在汉字的后面）
-        check('名称档按拼音序排列（文件夹在前）',
-            JSON.stringify(cardOrder(window)) === JSON.stringify(['f1', 'b1', 'b3', 'b2']), cardOrder(window).join(','));
-        check('非手动档锁定拖拽', doc.getElementById('urlList').classList.contains('sort-locked'));
+        // 存储顺序就是渲染顺序，且不会因为「使用记录」而重排
+        const seedOrder = stored(window).map((v) => v.id);
+        const domOrder = cardOrder(window);
+        check('渲染顺序 = 存储顺序（不做任何自动排序）',
+            JSON.stringify(domOrder) === JSON.stringify(seedOrder), domOrder.join(',') + ' vs ' + seedOrder.join(','));
 
-        doc.querySelector('#sortModeGroup button[data-sort-mode="created"]').click();
-        await wait(200);
-        check('创建时间档顺序与时间戳一致', JSON.stringify(cardOrder(window)) === JSON.stringify(['f1', 'b1', 'b2', 'b3']), cardOrder(window).join(','));
-        window.close();
-    }
-
-    // ---------- 3. 最近使用档 + 打开记录时间 ----------
-    {
-        const window = boot({ seed: JSON.stringify([
-            { id: 'b1', name: 'Alpha', url: 'https://a.example.com', type: 'bookmark' },
-            { id: 'b2', name: 'Beta', url: 'https://b.example.com', type: 'bookmark' },
-            { id: 'b3', name: 'Gamma', url: 'https://c.example.com', type: 'bookmark' }
-        ]) });
-        await wait(400);
-        const doc = window.document;
         doc.getElementById('urlList').querySelector('.url-card[data-id="b3"]').click();
         await wait(200);
-        const used = stored(window).find((v) => v.id === 'b3');
-        check('打开卡片会记录 lastUsedAt', typeof used.lastUsedAt === 'number' && used.lastUsedAt > 0, String(used && used.lastUsedAt));
-
-        openSettings(window);
-        await wait(120);
-        doc.querySelector('#sortModeGroup button[data-sort-mode="recent"]').click();
-        await wait(200);
-        check('最近使用档把刚打开的排最前', cardOrder(window)[0] === 'b3', cardOrder(window).join(','));
+        const after = stored(window);
+        check('打开卡片不再写入 lastUsedAt', after.every((v) => v.lastUsedAt === undefined),
+            JSON.stringify(after.map((v) => v.id + ':' + v.lastUsedAt)));
+        check('打开卡片后顺序不变',
+            JSON.stringify(cardOrder(window)) === JSON.stringify(seedOrder), cardOrder(window).join(','));
+        check('新建卡片不再写入 createdAt', after.every((v) => v.createdAt === undefined));
+        check('拖拽容器没有 sort-locked 锁', !doc.getElementById('urlList').classList.contains('sort-locked'));
         window.close();
     }
 
