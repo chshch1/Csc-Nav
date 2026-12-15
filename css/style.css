@@ -849,13 +849,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
 #aboutModal .about-info { padding-top: 0; margin-top: 0; }
 .about-info p { margin: 8px 0; }
 .about-version { font-size: 1.2rem; font-weight: bold; color: #60a5fa; }
-.about-meta {
-    font-size: 0.85rem;
-    color: #94a3b8;
-    border-top: 1px solid #334155;
-    margin-top: 12px;
-    padding-top: 12px;
-}
 
 /* 滚动条 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }

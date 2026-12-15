@@ -132,7 +132,6 @@ const LANG_DATA = {
         version: '版本号',
         author: '作者',
         updateDate: '更新日期',
-        aboutContent: '📁 目录：点击"目录"按钮在当前目录下创建文件夹<br>📄 添加：点击"添加"按钮在弹窗中直接添加网站名称和网址<br>✏️ 修改：点击"修改"按钮后，选择需要修改的卡片，在弹窗中直接修改<br>📌 排序：直接拖拽卡片即可调整顺序，拖到文件夹上停留0.8秒确认移入<br>🗑️ 删除：点击后，依次点击需要删除的卡片，卡片变红提示，再次点击"删除"确认<br>⚙️ 设置：个性化设置每行最大卡片数量、卡片透明度、卡片行间距、卡片列间距、奇偶行卡片颜色、背景图片上传、中英文切换等',
 
         // 提示弹窗
         tip: '提示',
@@ -392,7 +391,6 @@ const LANG_DATA = {
         version: 'Version',
         author: 'Author',
         updateDate: 'Updated',
-        aboutContent: '📁 Folder: Click "Folder" button to create a folder in current directory<br>📄 Add: Click "Add" button to add website name and URL in popup<br>✏️ Edit: Click "Edit" button, then select a card to modify in popup<br>📌 Sort: Drag cards to reorder, drag onto folder and hold 0.8s to confirm move<br>🗑️ Delete: Click to enter delete mode, click cards to select (turns red), click "Delete" again to confirm<br>⚙️ Settings: Customize max columns, opacity, row gap, column gap, alternate colors, background image, language switch, etc.',
 
         // 提示弹窗
         tip: 'Tip',

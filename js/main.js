@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.12',
+        version: EXT_VERSION || '0.4.13',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -792,8 +792,6 @@ function applyLanguage() {
 
         const appNameEl = document.querySelector('#aboutModal .about-version');
         if (appNameEl) appNameEl.textContent = t('appNameFull');
-        const aboutMeta = document.querySelector('#aboutModal .about-meta');
-        if (aboutMeta) aboutMeta.innerHTML = t('aboutContent');
         updateDeleteConfirmMessage();
     }
 
