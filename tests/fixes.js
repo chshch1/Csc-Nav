@@ -4,11 +4,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-const results = [];
-function check(name, ok, extra) {
-    results.push(ok);
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('fixes');
+const check = suite.check;
 
 function boot(options) {
     options = options || {};
@@ -51,7 +49,7 @@ function boot(options) {
             }
         };
     }
-    ['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
@@ -201,6 +199,5 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         window.close();
     }
 
-    console.log('\n合计: ' + results.filter(Boolean).length + '/' + results.length + ' 通过');
-    process.exit(results.every(Boolean) ? 0 : 1);
+    suite.exit();
 })().catch((e) => { console.error('测试脚本异常:', e); process.exit(1); });

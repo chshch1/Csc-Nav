@@ -2,10 +2,12 @@
 const fs=require('fs'), path=require('path');
 const { JSDOM }=require('jsdom');
 const DIR = path.resolve(__dirname, '..');
-const results=[]; const check=(n,ok,e)=>{results.push(ok);console.log((ok?'PASS ':'FAIL ')+n+(e?'  -> '+e:''));};
+const { createSuite } = require('./harness');
+const suite = createSuite('modal-mode');
+const check = suite.check;
 const dom=new JSDOM(fs.readFileSync(path.join(DIR,'index.html'),'utf8'),{url:'https://localhost/index.html',runScripts:'dangerously',pretendToBeVisual:true});
 const {window}=dom;
-['js/sortable.min.js','js/lang.js','js/main.js'].forEach(f=>{
+['js/sortable.min.js','js/lang.js','js/sanitize.js','js/main.js'].forEach(f=>{
   let code=fs.readFileSync(path.join(DIR,f),'utf8');
   if(f.endsWith('lang.js')) code=code.replace('const LANG_DATA','window.LANG_DATA');
   window.eval(code);
@@ -81,6 +83,5 @@ setTimeout(async()=>{
   await wait(80);
   check('修改弹窗预填值失焦不刷色', !editOpen || border('editName')==='(空)', (editOpen?'已打开，边框=':'未打开，跳过') + border('editName'));
 
-  console.log('\n合计: '+results.filter(Boolean).length+'/'+results.length+' 通过');
-  process.exit(results.every(Boolean)?0:1);
+  suite.exit();
 },400);

@@ -7,11 +7,9 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
 
-let failed = 0;
-function check(name, ok, extra) {
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-    if (!ok) failed++;
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('check-static');
+const check = suite.check;
 
 // ---------- 1. 版本号只有一个权威来源：manifest.json ----------
 check('manifest 版本号格式为 X.Y.Z', /^\d+\.\d+\.\d+$/.test(manifest.version), manifest.version);
@@ -32,6 +30,14 @@ check('main.js 版本兜底常量与 manifest 一致',
 
 // 不允许再出现手写死的 UI 版本号（历史 bug：popup 写死 2.4.0）
 check('popup.js 不再有硬编码版本常量', !/const APP_VERSION = '\d/.test(popupJs));
+
+// index.html / popup.html 引用的脚本文件必须真实存在，且 sanitize.js 要排在 main.js 之前
+const indexHtml = read('index.html');
+const scriptSrcs = [...indexHtml.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+const missingScripts = scriptSrcs.filter((f) => !fs.existsSync(path.join(ROOT, f)));
+check('index.html 引用的脚本全部存在', missingScripts.length === 0, JSON.stringify(missingScripts));
+check('js/sanitize.js 在 js/main.js 之前加载',
+    indexHtml.indexOf('js/sanitize.js') > 0 && indexHtml.indexOf('js/sanitize.js') < indexHtml.indexOf('js/main.js'));
 
 // ---------- 2. 文案键：中英对齐、无冗余、无缺失 ----------
 const langSrc = read('js/lang.js');
@@ -56,7 +62,7 @@ check('中英文案键完全一致', onlyZh.length === 0 && onlyEn.length === 0,
 const code = ['index.html', 'popup.html', 'js/main.js', 'js/popup.js'].map(read).join('\n');
 const used = new Set();
 for (const m of code.matchAll(/\bt\(\s*'([A-Za-z0-9_]+)'/g)) used.add(m[1]);
-for (const m of code.matchAll(/data-i18n(?:-title|-placeholder)?="([A-Za-z0-9_]+)"/g)) used.add(m[1]);
+for (const m of code.matchAll(/data-i18n(?:-title|-placeholder|-aria-label)?="([A-Za-z0-9_]+)"/g)) used.add(m[1]);
 
 const missing = [...used].filter((k) => !zhKeys.includes(k));
 check('代码里用到的文案键都有定义', missing.length === 0, JSON.stringify(missing));
@@ -112,5 +118,4 @@ check('图标选择器加宽到可排 13 列',
 const pickerActions = (css.match(/\.icon-picker-actions \.settings-action-btn \{[^}]*\}/) || [''])[0];
 check('图标选择器两个按钮居中', /justify-content:\s*center/.test(pickerActions), pickerActions.replace(/\s+/g, ' '));
 
-console.log('\n静态检查：' + (failed === 0 ? '全部通过' : failed + ' 项失败'));
-process.exit(failed === 0 ? 0 : 1);
+suite.exit();

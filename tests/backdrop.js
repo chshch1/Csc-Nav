@@ -4,14 +4,15 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 const DIR = path.resolve(__dirname, '..');
 
-const results = [];
-function check(name, ok, extra) { results.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : '')); }
+const { createSuite } = require('./harness');
+const suite = createSuite('backdrop');
+const check = suite.check;
 
 const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
 const dom = new JSDOM(html, { url: 'https://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true });
 const { window } = dom;
 window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
-['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
     let code = fs.readFileSync(path.join(DIR, f), 'utf8');
     if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
     window.eval(code);
@@ -59,7 +60,5 @@ setTimeout(() => {
     clickOn(input);
     check('输入框内正常点击不关闭弹窗', editModal.style.display === 'flex', 'display=' + editModal.style.display);
 
-    const pass = results.filter(Boolean).length;
-    console.log('\n合计: ' + pass + '/' + results.length + ' 通过');
-    process.exit(pass === results.length ? 0 : 1);
+    suite.exit();
 }, 900);

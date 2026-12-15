@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,8 +22,11 @@ jobs:
         with:
           node-version: '24'
 
-      - name: 安装测试依赖（仅 jsdom）
-        run: npm install --no-audit --no-fund --omit=optional
+      - name: 按 lock 文件安装依赖
+        run: npm ci --no-audit --no-fund --omit=optional
+
+      - name: 代码规范检查
+        run: npm run lint
 
       - name: 静态检查 + 回归测试
         run: npm test
@@ -67,6 +72,37 @@ jobs:
         run: |
           ./tools/pack_crx.sh
           ls -lh dist/
+
+      # P2-13：把校验信息写进 Summary，方便用户核对「装的是不是同一个签名包」
+      - name: 生成校验信息
+        run: |
+          {
+            echo "## 校验信息"
+            echo ""
+            echo "| 文件 | 大小 | SHA-256 |"
+            echo "| --- | --- | --- |"
+            for f in dist/*.crx dist/*.zip; do
+              [ -e "$f" ] || continue
+              echo "| $(basename "$f") | $(stat -c%s "$f") B | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+            done
+            echo ""
+            if [ -f dist/extension-id.txt ]; then
+              echo "扩展 ID：\`$(cat dist/extension-id.txt)\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传校验文件
+        run: |
+          sha256sum dist/*.crx dist/*.zip > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+
+      # PR 只做检查：不产出可下载的发布产物
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: crx-package
+          path: dist/*
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:

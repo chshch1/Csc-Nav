@@ -1,13 +1,16 @@
 {
   "name": "csc-nav",
-  "version": "0.4.14",
+  "version": "0.5.0",
   "private": true,
   "description": "灵动导航 · 书签管家 — Chrome MV3 新标签页导航扩展",
   "scripts": {
-    "test": "node tests/check-static.js && node tests/core.js && node tests/popup-mirror.js && node tests/backdrop.js && node tests/modal-mode.js && node tests/fixes.js && node tests/icons.js && node tests/p0.js && node tests/p1p2.js",
-    "pack": "./tools/pack_crx.sh"
+    "test": "node tests/check-static.js && node tests/p0-data.js && node tests/core.js && node tests/popup-mirror.js && node tests/backdrop.js && node tests/modal-mode.js && node tests/fixes.js && node tests/icons.js && node tests/p0.js && node tests/p1p2.js",
+    "pack": "./tools/pack_crx.sh",
+    "lint": "eslint js/ tests/",
+    "verify": "npm run lint && npm test"
   },
   "devDependencies": {
+    "eslint": "^9.39.4",
     "jsdom": "^31.3.0"
   }
 }

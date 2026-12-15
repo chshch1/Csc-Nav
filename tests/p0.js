@@ -4,11 +4,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-const results = [];
-function check(name, ok, extra) {
-    results.push(ok);
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('p0');
+const check = suite.check;
 
 const SEED = JSON.stringify([
     { id: 'f1', name: '工作', type: 'folder', children: [] },
@@ -58,7 +56,7 @@ function boot(options) {
         }
     };
 
-    ['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
@@ -265,7 +263,5 @@ function toastText(window) {
             fs.existsSync(path.join(DIR, manifest.background.service_worker)));
     }
 
-    const passed = results.filter(Boolean).length;
-    console.log('\n' + passed + '/' + results.length + ' passed');
-    process.exit(passed === results.length ? 0 : 1);
+    suite.exit();
 })();

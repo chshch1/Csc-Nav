@@ -6,11 +6,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-const results = [];
-function check(name, ok, extra) {
-    results.push(ok);
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('p1p2');
+const check = suite.check;
 
 const SEED = JSON.stringify([
     { id: 'f1', name: '工作', type: 'folder' },
@@ -62,7 +60,7 @@ function boot(options) {
         }
     };
 
-    ['js/sortable.min.js', 'js/pinyin.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+    ['js/sortable.min.js', 'js/pinyin.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
@@ -349,7 +347,6 @@ function openSettings(window) {
             { id: 'f1', name: '空目录', type: 'folder' }
         ]) });
         await wait(400);
-        const doc = window.document;
         rightClick(window, cardOf(window, 'f1'));
         await wait(100);
         menuClick(window, /打开全部|Open all/i);
@@ -358,7 +355,5 @@ function openSettings(window) {
         window.close();
     }
 
-    const failed = results.filter((ok) => !ok).length;
-    console.log('\n' + (results.length - failed) + '/' + results.length + ' passed');
-    if (failed) process.exit(1);
+    suite.exit();
 })();

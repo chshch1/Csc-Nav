@@ -39,13 +39,14 @@ command -v rsync >/dev/null 2>&1 \
              --exclude 'tests' --exclude 'node_modules' \
              --exclude '*.pem' --exclude '*.crx' --exclude '*.zip' --exclude '.DS_Store' \
              --exclude 'README.md' --exclude '.gitignore' --exclude 'package.json' \
-             --exclude 'package-lock.json' \
+             --exclude 'package-lock.json' --exclude 'eslint.config.js' \
              "$ROOT/" "$STAGE/" \
     || { ( cd "$ROOT" && tar -cf - --exclude='./.git' --exclude='./dist' --exclude='./.github' \
              --exclude='./tools' --exclude='./tests' --exclude='./node_modules' \
              --exclude='*.pem' --exclude='*.crx' --exclude='*.zip' \
              --exclude='./README.md' --exclude='./.gitignore' \
-             --exclude='./package.json' --exclude='./package-lock.json' . ) | ( cd "$STAGE" && tar -xf - ); }
+             --exclude='./package.json' --exclude='./package-lock.json' \
+             --exclude='./eslint.config.js' . ) | ( cd "$STAGE" && tar -xf - ); }
 
 ARGS=(--pack-extension="$STAGE" --no-message-box)
 if [ -f "$KEY" ]; then
@@ -80,6 +81,9 @@ der = subprocess.run(['openssl','rsa','-in',sys.argv[1],'-pubout','-outform','DE
 print(''.join(chr(97 + int(c, 16)) for c in hashlib.sha256(der).hexdigest()[:32]))
 PY
 )"
+
+# 供 CI / 用户核对签名：扩展 ID 与锁文件一起放
+echo "$ID" > "$DIST/extension-id.txt"
 
 echo "✓ dist/$NAME.crx  $(du -h "$DIST/$NAME.crx" | cut -f1)"
 echo "✓ dist/$NAME.zip  $(du -h "$DIST/$NAME.zip" | cut -f1)"

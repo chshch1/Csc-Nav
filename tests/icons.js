@@ -4,11 +4,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-const results = [];
-function check(name, ok, extra) {
-    results.push(ok);
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('icons');
+const check = suite.check;
 
 function boot(options) {
     options = options || {};
@@ -39,7 +37,7 @@ function boot(options) {
         }
     };
     if (options.fakeCanvas) installFakeCanvas(window);
-    ['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
@@ -97,9 +95,6 @@ const SEED = JSON.stringify([
     { id: 'b2', name: 'GitHub', url: 'https://github.com', type: 'bookmark' }
 ]);
 
-function cardsIn(window) {
-    return Array.from(window.document.querySelectorAll('#urlList .url-card'));
-}
 function cardById(window, id) {
     return window.document.querySelector('#urlList .url-card[data-id="' + id + '"]');
 }
@@ -432,7 +427,6 @@ function cardById(window, id) {
         ]);
         const window = boot({ seed: SEED_SAME });
         await wait(350);
-        const doc = window.document;
         const hasImg = (id) => !!cardById(window, id).querySelector('img.icon-favicon');
         const builtinOf = (id) => {
             const i = cardById(window, id).querySelector('i.url-icon');
@@ -457,7 +451,5 @@ function cardById(window, id) {
         window.close();
     }
 
-    const passed = results.filter(Boolean).length;
-    console.log('\n' + passed + '/' + results.length + ' passed');
-    process.exit(passed === results.length ? 0 : 1);
+    suite.exit();
 })();

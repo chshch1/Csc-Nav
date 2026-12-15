@@ -4,11 +4,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-let pass = 0, fail = 0;
-function check(name, ok, extra) {
-    ok ? pass++ : fail++;
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('popup-mirror');
+const check = suite.check;
 
 function loadPage(file, url, chromeMock, langOverride) {
     const html = fs.readFileSync(path.join(DIR, file), 'utf8');
@@ -17,7 +15,7 @@ function loadPage(file, url, chromeMock, langOverride) {
     if (chromeMock) window.chrome = chromeMock;
     window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
     window.open = function() {};
-    const scripts = file === 'popup.html' ? ['js/popup.js'] : ['js/sortable.min.js', 'js/lang.js', 'js/main.js'];
+    const scripts = file === 'popup.html' ? ['js/popup.js'] : ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'];
     const errors = [];
     window.addEventListener('error', e => errors.push(e.message));
     scripts.forEach(function(f) {
@@ -84,6 +82,5 @@ function loadPage(file, url, chromeMock, langOverride) {
         window.close();
     }
 
-    console.log('\n合计: ' + pass + '/' + (pass + fail) + ' 通过');
-    if (fail) process.exitCode = 1;
+    suite.exit();
 })();

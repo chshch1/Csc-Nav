@@ -3,11 +3,9 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const DIR = path.resolve(__dirname, '..');
-const results = [];
-function check(name, ok, extra) {
-    results.push({ name, ok, extra });
-    console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -> ' + extra : ''));
-}
+const { createSuite } = require('./harness');
+const suite = createSuite('core');
+const check = suite.check;
 
 (async () => {
     const fs = require('fs');
@@ -20,14 +18,13 @@ function check(name, ok, extra) {
     const { window } = dom;
     window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
     // 手工按顺序注入脚本，jsdom 不解析 file/相对资源
-    ['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
+    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
     });
     const errors = [];
     window.addEventListener('error', e => errors.push('window error: ' + e.message));
-    const origError = console.error;
     await new Promise(r => setTimeout(r, 800)); // 等脚本加载 + 初始化
     const doc = window.document;
 
@@ -119,7 +116,7 @@ function check(name, ok, extra) {
     const raw = window.localStorage.getItem('bookList');
     check('数据写入 localStorage.bookList（种子7+新增1-删除1=7）', !!raw && JSON.parse(raw).length === 7, '实际 ' + (raw ? JSON.parse(raw).length : 'null'));
 
-    console.log('\n合计: ' + results.filter(r => r.ok).length + '/' + results.length + ' 通过');
-    if (results.some(r => !r.ok)) process.exitCode = 1;
+    suite.finish();
     dom.window.close();
+    process.exit(suite.failed() ? 1 : 0);
 })().catch(e => { console.error('测试脚本异常:', e); process.exit(1); });

@@ -36,7 +36,7 @@
 
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
-- **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
+- **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。镜像范围是 `bookList` / `nav_settings` / 背景设置 / `icon_map` / `manual_icon_map` 五项；**WebDAV 账号与独立密码、搜索历史、自动备份日期只在 `localStorage`，不进镜像**（凭据不外扩，代价是清缓存后需要重填一次）。
 - **可回归**：229 项断言（19 项静态检查 + 210 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
@@ -129,6 +129,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 │   └── all.min.css           Font Awesome 6.4.0 图标字体样式
 ├── js/
 │   ├── main.js               卡片、目录、搜索、设置、WebDAV、镜像
+│   ├── sanitize.js           导入/恢复的数据清洗与备份版本迁移（纯函数，可单测）
 │   ├── background.js         浏览器级快捷键的 service worker
 │   ├── lang.js               zh / en 语言包
 │   ├── pinyin.js             拼音首字母（AOSP 拼音边界表，离线零依赖）
@@ -139,7 +140,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 ├── images/bg.jpg             默认背景图
 ├── _locales/                 扩展名称与描述（zh_CN / en）
 ├── tools/pack_crx.sh         一键打包 crx + zip
-├── tests/                    jsdom 回归 + 静态检查（9 个脚本）
+├── tests/                    jsdom 回归 + 静态检查 + 真机 E2E（10 个套件 + harness）
 └── .github/workflows/
     └── build-crx.yml         测试 / 打包 / Release
 ```
@@ -156,7 +157,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 语言 | 原生 JavaScript（ES2020，无打包、无转译）+ 原生 CSS |
 | 入口 | `chrome_url_overrides.newtab` → `index.html`；`action.default_popup` → `popup.html` |
 | 快捷键 | `commands` 三条 + `background.js`（service worker）转发；`chrome.tabs` API 控制前后台与窗口 |
-| 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置） |
+| 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置 / `icon_map` / `manual_icon_map`）；WebDAV 凭据、搜索历史、自动备份日期仅存 `localStorage` |
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
 | 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体 |
 | 拖拽 | Sortable.js 1.15.0（MIT，本地引用）；非手动排序档自动 `disabled` |
@@ -201,21 +202,35 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 ### 测试
 
 ```bash
-npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 229 项断言，无需浏览器
+npm ci           # 严格按 package-lock.json 装依赖（只装 jsdom 与 eslint，不是运行时依赖）
+npm run lint     # ESLint：未定义变量、重复声明、不可达代码、写了没用的变量
+npm test         # 266 项断言，无需浏览器
+npm run verify   # lint + test 一起跑
 ```
 
 | 脚本 | 覆盖内容 |
 | :--- | :--- |
-| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、manifest 引用文件存在、设置面板 WebDAV 行不换行且为 2 输入框 + 4 按钮 |
+| `tests/harness.js` | 公共脚手架：`createSuite()` 统一计数 / 失败退出 / 汇总，`bootPage()` 起 jsdom + `chrome` 桩 |
+| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、页面脚本文件都存在、`sanitize.js` 先于 `main.js`、亮色档选择器覆盖、图标库不限高与按钮居中、WebDAV 行不换行 |
+| `tests/p0-data.js` | `sanitizeItems` 的 URL 白名单（`javascript:` / `data:` / `file:` / 空串一律剔除并计数）、文件夹父子防环（互指、自指、孤儿父级）、重复 id、`schemaVersion` 载荷与 0/1/2 三代迁移 |
 | `tests/core.js` | 卡片增删改查、文件夹导航、右键菜单、拖拽、落盘 |
 | `tests/popup-mirror.js` | 工具栏弹窗统计、`chrome.storage.local` 镜像回填 |
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加弹窗校验时机、文件夹只能从「目录」进入 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
-| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库「在用」高亮与点击接管、`全部恢复`、同 origin 站点图标去重 |
-| `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键菜单项裁剪（无「新窗口」「在此新建」）、删除撤销、批量操作条、快捷键命令链路 |
-| `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档与 `auto` 回落、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
+| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、图标库「在用」高亮与点击接管、`全部恢复`、同 origin 站点图标去重 |
+| `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键菜单项裁剪、删除撤销、批量操作条、快捷键命令链路 |
+| `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」 |
+
+jsdom 覆盖不到的部分（真扩展上下文、`_favicon`、Sortable 拖拽、popup 统计、`storage` 镜像）用真 Chromium 跑一轮冒烟：
+
+```bash
+NODE_PATH=<playwright 全局目录> node tests/e2e-smoke.js
+# 11 项：扩展加载、首页渲染、搜索过滤、拖拽落盘、镜像写入、设置面板、popup 统计、无 JS 报错
+# 截图落在 $SHOT_DIR（默认 /tmp/csc-nav-e2e）
+```
+
+手动装包核对的清单在 [`tests/MANUAL-CHECK.md`](tests/MANUAL-CHECK.md)。
 
 ### 发版
 
@@ -232,7 +247,7 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 
 ## 🔒 数据与隐私
 
-- 书签、设置、语言、背景图存在扩展的 `localStorage`，并镜像一份到 `chrome.storage.local`，清缓存后可自动回填
+- 书签、设置、语言、背景图、两层图标映射存在扩展的 `localStorage`，并镜像一份到 `chrome.storage.local`，清缓存后可自动回填；WebDAV 账号密码、搜索历史、自动备份日期只存 `localStorage`，不参与镜像
 - WebDAV 用户名与应用密码以明文存于 `localStorage`，只用于直连 `dav.jianguoyun.com`，不经过任何第三方服务器
 - `favicon` 权限只用于读取本机 Chrome 的图标缓存（`_favicon` 接口），不联网、不上传，也不读取书签
 - 没有任何埋点、统计、远程配置或账号体系；断网也能完整使用
@@ -249,6 +264,23 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.5.0（2026-12-15）
+
+按「数据可靠性 / 工程化 / 体验细节」三类清单逐项落地，`main.js` 开始拆模块。
+
+- **导入与云端恢复补 URL 白名单**：新增 `SAFE_URL_RE`，导入 JSON / WebDAV 恢复 / 历史版本恢复统一校验 scheme，空网址、`javascript:`、`data:`、`file:` 一律剔除
+- **文件夹父子关系防环**：按父链走访问标记，`A→B、B→A` 互指、自指、孤儿 `parentId` 都会被清回根目录，目录导航不会再绕圈
+- **清洗结果可见**：导入 / 恢复 / 撤销三处 Toast 追加「新增 X 项，剔除 Y 项（无名称 a / 重复 b / 无效网址 c / 父目录异常 d / 目录成环 e）」，只在真剔除时才多说一句
+- **备份带 `schemaVersion`**：载荷顶层加版本号（当前 2），恢复时按 0/1/2 三代结构迁移，裸数组老备份照旧能读
+- **镜像覆盖补齐**：`icon_map`、`manual_icon_map` 也进 `chrome.storage.local`，本地存储被清后手动图标不再丢；README 明确「镜像五项，WebDAV 凭据 / 搜索历史 / 自动备份日期不镜像」
+- **拆出 `js/sanitize.js`**：数据清洗、备份载荷、版本迁移成为独立的纯函数模块，可脱离浏览器单测；`main.js` 从 4821 行降到约 4790 行
+- **ESLint 接入**：`eslint.config.js` 平面配置只报真 bug（`no-undef` / `no-redeclare` / `no-unreachable` / `no-unused-vars` 等），`npm run lint` 首跑就揪出 `main.js` 里两个死函数/死变量
+- **测试脚手架 `tests/harness.js`**：10 个套件共用 `createSuite()` 的计数、失败退出与汇总，新增 `tests/p0-data.js`（35 项）专测数据清洗；总数 229 → 266
+- **真机 E2E 冒烟**：`tests/e2e-smoke.js` 用 Playwright 起真 Chromium 装扩展，11 项覆盖扩展加载、渲染、搜索、拖拽落盘、镜像写入、设置面板、popup 统计
+- **CI**：`npm install` → `npm ci`；`lint` 先于 `test`；补 `pull_request` 触发（PR 只检查、不传产物）；打包后生成 `SHA256SUMS.txt` 与 `extension-id.txt` 随 Release 附上
+- **细节**：搜索框与取色器的 `aria-label`、色板标签走 i18n（新增 `data-i18n-aria-label`）；WebDAV 远端文件名走白名单（只认 `lingdong_nav_YYYYMMDD-HHmmss.json` 与两个固定备份名，挡住 `../` 穿越）；域名统一小写并去掉 `www.`；微信搜索改走 `https://www.sogou.com/iweixin?tab=weixin_vertical&query=`
+- **清理**：删 `closeMessage`、`downloadVersionFile`、`i18n` 死变量、`lastSanitizeReport` 残留、多余测试计数变量，三处「删旧 style 再插新」合并为 `setDynamicStyle`，两处洗牌合并为 `shuffleArray`，四处 WebDAV 配置检查合并为 `requireWebdavConfig`
 
 ### v0.4.14（2026-12-15）
 

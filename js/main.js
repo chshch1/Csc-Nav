@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.14',
+        version: EXT_VERSION || '0.5.0',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -119,6 +119,7 @@ function saveIconMap() {
             obj[String(key)] = value;
         }
         localStorage.setItem(ICON_MAP_KEY, JSON.stringify(obj));
+        mirrorSet(ICON_MAP_KEY, obj);
     } catch (e) {
         console.warn('保存图标映射失败:', e);
     }
@@ -148,11 +149,17 @@ function clearIconMap() {
     clearAllManualIcons();
     iconMap.clear();
     usedIconSet.clear();
-    availableIcons = [...ICON_POOL];
-    for (let i = availableIcons.length - 1; i > 0; i--) {
+    availableIcons = shuffleArray([...ICON_POOL]);
+    mirrorSet(ICON_MAP_KEY, {});
+}
+
+// Fisher-Yates 洗牌：图标自动分配与快照恢复都用它，原来这段在两地各写了一遍
+function shuffleArray(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+        [arr[i], arr[j]] = [arr[j], arr[i]];
     }
+    return arr;
 }
 
 // ==================== 删除撤销 ====================
@@ -166,11 +173,7 @@ function restoreIconMapsFromSnapshot(iconObj, manualObj) {
             usedIconSet.add(ic);
         }
     });
-    availableIcons = ICON_POOL.filter(ic => !usedIconSet.has(ic));
-    for (let i = availableIcons.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
-    }
+    availableIcons = shuffleArray(ICON_POOL.filter(ic => !usedIconSet.has(ic)));
     saveIconMap();
     manualIconMap = (manualObj && typeof manualObj === 'object') ? manualObj : {};
     saveManualIconMap();
@@ -234,6 +237,7 @@ function getManualIcon(id) {
 function setManualIcon(id, entry) {
     manualIconMap[String(id)] = entry;
     saveManualIconMap();
+    mirrorSet(MANUAL_ICON_KEY, JSON.parse(JSON.stringify(manualIconMap)));
 }
 
 function clearManualIcon(id) {
@@ -241,17 +245,21 @@ function clearManualIcon(id) {
     if (!(key in manualIconMap)) return;
     delete manualIconMap[key];
     saveManualIconMap();
+    mirrorSet(MANUAL_ICON_KEY, JSON.parse(JSON.stringify(manualIconMap)));
 }
 
 function clearAllManualIcons() {
     manualIconMap = {};
     try { localStorage.removeItem(MANUAL_ICON_KEY); } catch (e) {}
+    mirrorSet(MANUAL_ICON_KEY, {});
 }
 
 // ==================== 图标系统初始化 ====================
 function initIconSystem() {
     // 0. 手动图标覆盖层；顺手预热「默认地球图」签名，首屏就不用等探测
     manualIconMap = loadManualIconMap();
+    // 首屏顺手把图标两层镜像进扩展存储：localStorage 被清后还有得救
+    mirrorSet(MANUAL_ICON_KEY, manualIconMap);
     getDefaultFaviconSignature();
 
     // 1. 从 localStorage 加载已有的图标映射
@@ -277,11 +285,7 @@ function initIconSystem() {
     }
 
     // 3. 计算剩余可用图标并打乱
-    availableIcons = ICON_POOL.filter(ic => !usedIconSet.has(ic));
-    for (let i = availableIcons.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
-    }
+    availableIcons = shuffleArray(ICON_POOL.filter(ic => !usedIconSet.has(ic)));
 
     // 4. 保存映射
     saveIconMap();
@@ -392,7 +396,7 @@ let faviconDefaultSigPromise = null;
 
 function getHostOfUrl(url) {
     try {
-        return new URL(url).hostname;
+        return new URL(url).hostname.toLowerCase();
     } catch (e) {
         return '';
     }
@@ -403,7 +407,7 @@ function getHostOfUrl(url) {
 function getOriginOfUrl(url) {
     try {
         const u = new URL(url);
-        return u.protocol + '//' + u.host;
+        return u.protocol + '//' + u.host.toLowerCase();
     } catch (e) {
         return '';
     }
@@ -663,7 +667,8 @@ function syncIconMapWithItems(items) {
 
     function extractDomain(url) {
         try {
-            return new URL(url).hostname.replace(/^www\./, '');
+            // 显示用域名：统一小写、去掉 www. 前缀，避免同一站点看起来像两个
+            return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
         } catch (e) {
             return '';
         }
@@ -697,7 +702,6 @@ function syncIconMapWithItems(items) {
     }
 
     // ==================== 多语言 ====================
-    const i18n = LANG_DATA;
 
     function getLang() {
         // 支持 ?lang=en 这类显式指定，优先于本地保存
@@ -758,32 +762,36 @@ function applyLanguage() {
         return;
     }
 
-        document.querySelectorAll('[data-i18n]').forEach(el => {
-            const key = el.getAttribute('data-i18n');
-            if (key && key !== 'deleteConfirmMsg') {
-                el.innerHTML = t(key);
-            }
-        });
-        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-            const key = el.getAttribute('data-i18n-placeholder');
-            if (key) el.placeholder = t(key);
-        });
-        document.querySelectorAll('[data-i18n-title]').forEach(el => {
-            const key = el.getAttribute('data-i18n-title');
-            if (key) el.title = t(key);
-        });
-        // 版本号 / 更新日期统一取自 APP_CONFIG，避免多处硬编码漂移
-        document.querySelectorAll('[data-app-version]').forEach(el => {
-            if (el) el.textContent = 'v' + APP_CONFIG.version;
-        });
-        document.querySelectorAll('[data-app-date]').forEach(el => {
-            if (el) el.textContent = APP_CONFIG.updateDate;
-        });
-        document.querySelectorAll('[data-app-author]').forEach(el => {
-            if (el) el.textContent = t('appAuthor');
-        });
-        const titleEl = document.getElementById('pageTitle');
-        if (titleEl) titleEl.textContent = t('pageTitle');
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (key && key !== 'deleteConfirmMsg') {
+            el.innerHTML = t(key);
+        }
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (key) el.placeholder = t(key);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const key = el.getAttribute('data-i18n-title');
+        if (key) el.title = t(key);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        const key = el.getAttribute('data-i18n-aria-label');
+        if (key) el.setAttribute('aria-label', t(key));
+    });
+    // 版本号 / 更新日期统一取自 APP_CONFIG，避免多处硬编码漂移
+    document.querySelectorAll('[data-app-version]').forEach(el => {
+        if (el) el.textContent = 'v' + APP_CONFIG.version;
+    });
+    document.querySelectorAll('[data-app-date]').forEach(el => {
+        if (el) el.textContent = APP_CONFIG.updateDate;
+    });
+    document.querySelectorAll('[data-app-author]').forEach(el => {
+        if (el) el.textContent = t('appAuthor');
+    });
+    const titleEl = document.getElementById('pageTitle');
+    if (titleEl) titleEl.textContent = t('pageTitle');
 
         updateSearchPlaceholder();
         updateFolderButtonText();
@@ -892,7 +900,6 @@ function applyLanguage() {
                 const parsed = JSON.parse(saved);
                 const merged = { ...defaultSettings, ...parsed };
                 // 已下线的档位（图标「字母块」、主题「跟随系统」）静默归位，避免按钮全不高亮
-                if (merged.iconMode === 'letter') merged.iconMode = 'auto';
                 if (merged.iconMode !== 'manual') merged.iconMode = 'auto';
                 if (merged.theme !== 'light') merged.theme = 'dark';
                 return merged;
@@ -1036,34 +1043,26 @@ function applyLanguage() {
         return columns;
     }
 
-    function applyRowGapSetting(rowGap) {
-        let styleId = 'dynamic-row-gap';
-        let existing = document.getElementById(styleId);
+    // 行距 / 列距 / 字号都靠一段动态 <style> 生效：先删同 id 的旧节点再插入新的，避免越攒越多
+    function setDynamicStyle(styleId, cssText) {
+        const existing = document.getElementById(styleId);
         if (existing) existing.remove();
         const style = document.createElement('style');
         style.id = styleId;
-        style.textContent = '.url-grid { row-gap: ' + (rowGap || DEFAULT_ROW_GAP) + 'px !important; }';
+        style.textContent = cssText;
         document.head.appendChild(style);
+    }
+
+    function applyRowGapSetting(rowGap) {
+        setDynamicStyle('dynamic-row-gap', '.url-grid { row-gap: ' + (rowGap || DEFAULT_ROW_GAP) + 'px !important; }');
     }
 
     function applyColGapSetting(colGap) {
-        let styleId = 'dynamic-col-gap';
-        let existing = document.getElementById(styleId);
-        if (existing) existing.remove();
-        const style = document.createElement('style');
-        style.id = styleId;
-        style.textContent = '.url-grid { column-gap: ' + (colGap || DEFAULT_COL_GAP) + 'px !important; }';
-        document.head.appendChild(style);
+        setDynamicStyle('dynamic-col-gap', '.url-grid { column-gap: ' + (colGap || DEFAULT_COL_GAP) + 'px !important; }');
     }
 
     function applyFontSizeSetting(fontSize) {
-        let styleId = 'dynamic-font-size';
-        let existing = document.getElementById(styleId);
-        if (existing) existing.remove();
-        const style = document.createElement('style');
-        style.id = styleId;
-        style.textContent = '.url-name { font-size: ' + (fontSize || DEFAULT_FONT_SIZE) + 'rem !important; }';
-        document.head.appendChild(style);
+        setDynamicStyle('dynamic-font-size', '.url-name { font-size: ' + (fontSize || DEFAULT_FONT_SIZE) + 'rem !important; }');
     }
 
     function updateSetting(settingName, value, displayElement, displayFormatter) {
@@ -1638,12 +1637,6 @@ document.addEventListener('mousedown', function(e) {
 
 function isBackdropClick(e, overlay, downTarget) {
     return !!overlay && e.target === overlay && downTarget === overlay;
-}
-
-function closeMessage() {
-    const stack = document.getElementById('toastStack');
-    if (!stack) return;
-    while (stack.firstChild) stack.removeChild(stack.firstChild);
 }
 
 // ==================== 弹窗无障碍：焦点入场 / 焦点陷阱 / 关闭后归位 ====================
@@ -2875,8 +2868,7 @@ function clearStatsCloseTimer() {
                 if (isFolderItem) {
                     navigateToFolder(item.id);
                 } else if (item.url) {
-                    const where = e && e.shiftKey ? 'window' : (e && (e.ctrlKey || e.metaKey) ? 'background' : 'tab');
-                    openUrlIn(item.url, where);
+                    openUrlFromEvent(item.url, e);
                 }
             });
 
@@ -3294,13 +3286,26 @@ function clearStatsCloseTimer() {
         return 'Basic ' + toBase64(username + ':' + password);
     }
 
+    function buildBackupPayload(list, extra) {
+        return CscSanitize.buildBackupPayload(list, Object.assign({ version: APP_CONFIG.version }, extra || {}));
+    }
+
+    function extractBackupList(parsed) {
+        return CscSanitize.extractBackupList(parsed);
+    }
+
+    function migrateBackupList(extracted) {
+        return CscSanitize.migrateBackupList(extracted);
+    }
+
     // 所有 WebDAV 请求都带超时，避免坚果云无响应时 UI 永远卡在「⏳ 正在上传」
     const WEBDAV_TIMEOUT = 20000;
 
     function fetchWithTimeout(url, options, timeoutMs) {
         const controller = new AbortController();
         const timer = setTimeout(function() { controller.abort(); }, timeoutMs || WEBDAV_TIMEOUT);
-        return fetch(url, Object.assign({}, options, { signal: controller.signal }));
+        return fetch(url, Object.assign({}, options, { signal: controller.signal }))
+            .finally(function() { clearTimeout(timer); });
     }
 
     async function ensureDirectory(username, password, dirPath) {
@@ -3484,7 +3489,7 @@ function clearStatsCloseTimer() {
         const result = await listRemoteEntries(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR);
         if (!result.success) return result;
         const versions = result.entries
-            .filter(function(e) { return !e.isCollection && /\.json$/i.test(e.filename) && e.filename !== ''; })
+            .filter(function(e) { return !e.isCollection && CscSanitize.isSafeRemoteFilename(e.filename); })
             .map(function(e) {
                 const date = parseVersionStamp(e.filename);
                 return {
@@ -3499,6 +3504,9 @@ function clearStatsCloseTimer() {
     }
 
     async function deleteRemoteFile(username, password, dirPath, filename) {
+        if (!CscSanitize.isSafeRemoteFilename(filename)) {
+            return { success: false, error: 'unsafe-filename' };
+        }
         const auth = getAuthHeader(username, password);
         const fileUrl = APP_CONFIG.WEBDAV_SERVER + dirPath + filename;
         try {
@@ -3536,13 +3544,20 @@ function clearStatsCloseTimer() {
         return removed;
     }
 
-    async function testWebdavConnection() {
+    // WebDAV 操作统一入口：缺账号或独立密码时弹一句提示并返回 null，调用方直接收手
+    function requireWebdavConfig() {
         const config = getWebdavConfig();
-        const { username, password } = config;
-        if (!username || !password) {
+        if (!config.username || !config.password) {
             showMessage(t('webdavMsgMissingConfig'), true);
-            return false;
+            return null;
         }
+        return config;
+    }
+
+    async function testWebdavConnection() {
+        const config = requireWebdavConfig();
+        if (!config) return false;
+        const { username, password } = config;
         try {
             const auth = getAuthHeader(username, password);
             const response = await fetchWithTimeout(APP_CONFIG.WEBDAV_SERVER, {
@@ -3574,24 +3589,15 @@ function clearStatsCloseTimer() {
     }
 
     async function webdavBackup() {
-        const config = getWebdavConfig();
+        const config = requireWebdavConfig();
+        if (!config) return;
         const { username, password } = config;
-        if (!username || !password) {
-            showMessage(t('webdavMsgMissingConfig'), true);
-            return;
-        }
         const list = getList();
         if (list.length === 0) {
             showMessage(t('webdavMsgNoData'), true);
             return;
         }
-        const backupData = {
-            version: APP_CONFIG.version,
-            timestamp: new Date().toISOString(),
-            totalItems: list.length,
-            data: list
-        };
-        const dataStr = JSON.stringify(backupData, null, 2);
+        const dataStr = JSON.stringify(buildBackupPayload(list), null, 2);
         showMessage(t('webdavMsgUploading'), false);
         const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.BACKUP_FILE_NAME);
         if (result.success) {
@@ -3613,21 +3619,20 @@ function clearStatsCloseTimer() {
 
     // 把一份备份数据（手动备份 / 每日自动备份 / 历史版本都走这里）解析并恢复
     function applyRestorePayload(backupData) {
-        let data;
+        const extracted = extractBackupList(backupData);
+        if (!extracted) {
+            showMessage(t('webdavMsgInvalidData'), true);
+            return false;
+        }
+        const data = migrateBackupList(extracted);
         let backupInfo = '';
-        if (Array.isArray(backupData)) {
-            data = backupData;
-        } else if (backupData && backupData.data && Array.isArray(backupData.data)) {
-            data = backupData.data;
+        if (!Array.isArray(backupData)) {
             if (backupData.timestamp) {
                 backupInfo += '<br>📅 ' + t('webdavBackupTime') + ': ' + new Date(backupData.timestamp).toLocaleString();
             }
             if (backupData.version) {
                 backupInfo += '<br>📦 ' + t('webdavVersion') + ': ' + backupData.version;
             }
-        } else {
-            showMessage(t('webdavMsgInvalidData'), true);
-            return false;
         }
 
         if (data.length === 0) {
@@ -3651,19 +3656,16 @@ function clearStatsCloseTimer() {
                 currentFolderId = null;
                 currentSearchKeyword = '';
                 refreshList();
-                showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }), false);
+                showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }) + describeSanitizeReport(), false);
             }
         );
         return true;
     }
 
     async function webdavRestore() {
-        const config = getWebdavConfig();
+        const config = requireWebdavConfig();
+        if (!config) return;
         const { username, password } = config;
-        if (!username || !password) {
-            showMessage(t('webdavMsgMissingConfig'), true);
-            return;
-        }
         showMessage(t('webdavMsgDownloading'), false);
         // 先读手动备份，读不到再回退到每日自动备份
         let result = await downloadFromNutstore(username, password, APP_CONFIG.BACKUP_FILE_NAME);
@@ -3682,12 +3684,9 @@ function clearStatsCloseTimer() {
 
     // 历史版本：列出远端 versions 目录，让用户挑一份指定日期的快照恢复
     async function webdavRestoreVersion() {
-        const config = getWebdavConfig();
+        const config = requireWebdavConfig();
+        if (!config) return;
         const { username, password } = config;
-        if (!username || !password) {
-            showMessage(t('webdavMsgMissingConfig'), true);
-            return;
-        }
         showMessage(t('webdavMsgLoadingVersions'), false);
         const listed = await listBackupVersions(username, password);
         if (!listed.success) {
@@ -3766,11 +3765,11 @@ function clearStatsCloseTimer() {
     }
 
     // downloadFromNutstore 目前把目录写死成备份目录，这里补一个可指定子目录的版本
-    async function downloadVersionFile(username, password, filename) {
-        return downloadFromPath(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR, filename);
-    }
-
     async function downloadFromPath(username, password, dirPath, filename) {
+        // 文件名来自远端列表，拼 URL 前必须过白名单，防止 ../ 之类穿越目录
+        if (!CscSanitize.isSafeRemoteFilename(filename)) {
+            return { success: false, error: 'unsafe-filename' };
+        }
         const auth = getAuthHeader(username, password);
         const fileUrl = APP_CONFIG.WEBDAV_SERVER + dirPath + filename;
         try {
@@ -4060,7 +4059,7 @@ function clearStatsCloseTimer() {
     // ==================== 数据导入导出 ====================
     function exportData() {
         const list = getList();
-        const dataStr = JSON.stringify(list, null, 2);
+        const dataStr = JSON.stringify(buildBackupPayload(list), null, 2);
         const blob = new Blob([dataStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -4120,7 +4119,7 @@ function clearStatsCloseTimer() {
             currentFolderId = null;
             currentSearchKeyword = '';
             refreshList();
-            showMessage(t('msgUndoImportDone', { count: restored.length }), false);
+            showMessage(t('msgUndoImportDone', { count: restored.length }) + describeSanitizeReport(), false);
         });
     }
 
@@ -4144,11 +4143,12 @@ function clearStatsCloseTimer() {
                     showMessage(t('msgImportJsonError'), true);
                     return;
                 }
-                if (!Array.isArray(data)) {
+                const extracted = extractBackupList(data);
+                if (!extracted) {
                     showMessage(t('msgImportInvalidFormat'), true);
                     return;
                 }
-                const validData = sanitizeItems(data);
+                const validData = sanitizeItems(migrateBackupList(extracted));
                 if (validData.length === 0) {
                     showMessage(t('msgImportNoValidData'), true);
                     return;
@@ -4164,7 +4164,7 @@ function clearStatsCloseTimer() {
                     currentFolderId = null;
                     currentSearchKeyword = '';
                     refreshList();
-                    showMessage(t('msgImportSuccess', { count: validData.length }) + ' ' + t('msgImportSnapshotKept'), false);
+                    showMessage(t('msgImportSuccess', { count: validData.length }) + ' ' + t('msgImportSnapshotKept') + describeSanitizeReport(), false);
                 });
             });
             reader.readAsText(file);
@@ -4172,37 +4172,32 @@ function clearStatsCloseTimer() {
         input.click();
     }
 
-    // 统一清洗导入 / 云端恢复的数据：补 id、去重、纠正无效 parentId
+    // 数据清洗与备份迁移都在 js/sanitize.js（纯函数，可脱离浏览器单测），这里只做一层薄封装
+    let navSanitizer = null;
+    function getSanitizer() {
+        if (!navSanitizer) {
+            const lib = (typeof CscSanitize !== 'undefined') ? CscSanitize : null;
+            if (!lib) throw new Error('js/sanitize.js 未加载');
+            navSanitizer = lib.createSanitizer({ generateId: generateId, extractDomain: extractDomain });
+        }
+        return navSanitizer;
+    }
+
     function sanitizeItems(data) {
-        const list = Array.isArray(data) ? data : [];
-        const seen = new Set();
-        const cleaned = [];
-        list.forEach(function(item) {
-            if (!item || typeof item !== 'object') return;
-            const name = typeof item.name === 'string' ? item.name.trim() : '';
-            if (!name) return;
-            const type = item.type === 'folder' ? 'folder' : 'bookmark';
-            const id = (item.id === undefined || item.id === null || item.id === '') ? String(generateId()) : String(item.id);
-            if (seen.has(id)) return;
-            seen.add(id);
-            const out = { id: id, name: name, type: type };
-            if (type === 'bookmark') {
-                const url = typeof item.url === 'string' ? item.url.trim() : '';
-                out.url = url;
-                out.domain = item.domain ? String(item.domain) : extractDomain(url);
-            }
-            if (item.parentId !== undefined && item.parentId !== null && String(item.parentId) !== '') {
-                out.parentId = String(item.parentId);
-            }
-            cleaned.push(out);
-        });
-        const folderIds = new Set(cleaned.filter(function(v) { return v.type === 'folder'; }).map(function(v) { return v.id; }));
-        cleaned.forEach(function(item) {
-            if (item.parentId && (!folderIds.has(item.parentId) || item.parentId === item.id)) {
-                delete item.parentId;
-            }
-        });
-        return cleaned;
+        return getSanitizer().sanitizeItems(data).items;
+    }
+
+    // 清洗后的补水提示：只在真剔除了内容时才追加，正常导入不多说一句
+    function describeSanitizeReport() {
+        const r = getSanitizer().getReport();
+        const bits = [];
+        if (!r) return '';
+        if (r.invalidUrl) bits.push(t('sanitizeInvalidUrl', { count: r.invalidUrl }));
+        if (r.name) bits.push(t('sanitizeNoName', { count: r.name }));
+        if (r.duplicate) bits.push(t('sanitizeDuplicate', { count: r.duplicate }));
+        if (r.cycle) bits.push(t('sanitizeCycle', { count: r.cycle }));
+        if (r.badParent) bits.push(t('sanitizeBadParent', { count: r.badParent }));
+        return bits.length ? ' ' + t('sanitizeSummary', { detail: bits.join('，') }) : '';
     }
 
     function uploadBackgroundImage(file) {
@@ -4705,7 +4700,7 @@ function restoreFromMirror(callback) {
     }
     mirrorGetAll(function(data) {
         try {
-            [STORAGE_KEY, SETTINGS_KEY, BG_SETTINGS_KEY].forEach(function(key) {
+            [STORAGE_KEY, SETTINGS_KEY, BG_SETTINGS_KEY, ICON_MAP_KEY, MANUAL_ICON_KEY].forEach(function(key) {
                 if (data[key] !== undefined && data[key] !== null && !localStorage.getItem(key)) {
                     localStorage.setItem(key, JSON.stringify(data[key]));
                 }
@@ -4726,98 +4721,90 @@ function openSettingsFromHash() {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
 
-// 确保 DOM 完全加载后再初始化
-    // ==================== 每日自动备份 ====================
-    function getTodayDateStr() {
-        const now = new Date();
-        return now.getFullYear() + '-' +
-               String(now.getMonth() + 1).padStart(2, '0') + '-' +
-               String(now.getDate()).padStart(2, '0');
+// ==================== 每日自动备份 ====================
+function getTodayDateStr() {
+    const now = new Date();
+    return now.getFullYear() + '-' +
+           String(now.getMonth() + 1).padStart(2, '0') + '-' +
+           String(now.getDate()).padStart(2, '0');
+}
+
+function getLastAutoBackupDate() {
+    try {
+        return localStorage.getItem(AUTO_BACKUP_KEY) || '';
+    } catch (e) {
+        return '';
+    }
+}
+
+function recordAutoBackupToday() {
+    try {
+        localStorage.setItem(AUTO_BACKUP_KEY, getTodayDateStr());
+    } catch (e) {
+        console.warn('记录自动备份日期失败:', e);
+    }
+}
+
+async function checkAndPerformAutoBackup() {
+    const today = getTodayDateStr();
+    const lastBackup = getLastAutoBackupDate();
+
+    if (lastBackup === today) {
+        console.info('📅 今天已自动备份，跳过');
+        return;
     }
 
-    function getLastAutoBackupDate() {
-        try {
-            return localStorage.getItem(AUTO_BACKUP_KEY) || '';
-        } catch (e) {
-            return '';
-        }
+    const config = getWebdavConfig();
+    const { username, password } = config;
+    if (!username || !password) {
+        console.info('⚠️ WebDAV 未配置，跳过自动备份');
+        return;
     }
 
-    function recordAutoBackupToday() {
-        try {
-            localStorage.setItem(AUTO_BACKUP_KEY, getTodayDateStr());
-        } catch (e) {
-            console.warn('记录自动备份日期失败:', e);
-        }
+    const list = getList();
+    if (list.length === 0) {
+        console.info('⚠️ 无数据可备份，跳过自动备份');
+        return;
     }
 
-    async function checkAndPerformAutoBackup() {
-        const today = getTodayDateStr();
-        const lastBackup = getLastAutoBackupDate();
+    console.info('☁️ 开始每日自动备份到坚果云...');
 
-        if (lastBackup === today) {
-            console.info('📅 今天已自动备份，跳过');
-            return;
-        }
-
-        const config = getWebdavConfig();
-        const { username, password } = config;
-        if (!username || !password) {
-            console.info('⚠️ WebDAV 未配置，跳过自动备份');
-            return;
-        }
-
-        const list = getList();
-        if (list.length === 0) {
-            console.info('⚠️ 无数据可备份，跳过自动备份');
-            return;
-        }
-
-        console.info('☁️ 开始每日自动备份到坚果云...');
-
-        try {
-            const result = await performAutoBackup(username, password, list);
-            if (result.success) {
-                recordAutoBackupToday();
-                console.info('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
-            } else {
-                console.warn('⚠️ 每日自动备份失败:', result.message);
-            }
-        } catch (e) {
-            console.error('❌ 每日自动备份异常:', e);
-        }
-    }
-
-    async function performAutoBackup(username, password, list) {
-        const backupData = {
-            version: APP_CONFIG.version,
-            timestamp: new Date().toISOString(),
-            totalItems: list.length,
-            data: list,
-            autoBackup: true
-        };
-        const dataStr = JSON.stringify(backupData, null, 2);
-
-        // 自动备份写独立文件，避免覆盖用户手动备份的版本
-        const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.AUTO_BACKUP_FILE_NAME);
-
+    try {
+        const result = await performAutoBackup(username, password, list);
         if (result.success) {
-            return { success: true };
+            recordAutoBackupToday();
+            console.info('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
         } else {
-            let message = '备份失败';
-            if (result.status === 404) message = '无写入权限';
-            else if (result.status === 401) message = '应用密码错误';
-            else if (result.error) message = result.error;
-            return { success: false, message: message };
+            console.warn('⚠️ 每日自动备份失败:', result.message);
         }
+    } catch (e) {
+        console.error('❌ 每日自动备份异常:', e);
     }
+}
 
+async function performAutoBackup(username, password, list) {
+    const dataStr = JSON.stringify(buildBackupPayload(list, { autoBackup: true }), null, 2);
 
-    // ==================== 启动入口 ====================
-    // 放在文件最末尾：所有函数声明都已求值，不再依赖函数提升「碰巧」能跑
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
+    // 自动备份写独立文件，避免覆盖用户手动备份的版本
+    const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.AUTO_BACKUP_FILE_NAME);
+
+    if (result.success) {
+        return { success: true };
     } else {
-        init();
+        let message = '备份失败';
+        if (result.status === 404) message = '无写入权限';
+        else if (result.status === 401) message = '应用密码错误';
+        else if (result.error) message = result.error;
+        return { success: false, message: message };
     }
+}
+
+
+// ==================== 启动入口 ====================
+// 放在文件最末尾：所有函数声明都已求值，不再依赖函数提升「碰巧」能跑
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
 })();
