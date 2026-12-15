@@ -198,13 +198,14 @@ const LANG_DATA = {
         iconModeTitle: '卡片图标',
         iconModeAuto: '自动',
         iconModeManual: '手选',
-        iconModeNote: '自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标。右键卡片可单独指定图标。',
+        iconModeNote: '自动优先真实图标，手选只用指定图标',
+        iconModeNoteTip: '自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标。右键卡片可单独指定图标。',
 
         // 主题
         themeTitle: '界面主题',
         themeDark: '深色',
         themeLight: '亮色',
-        themeNote: '深色为默认；亮色档使用浅色卡片与浅色面板。',
+        themeNote: '深色为默认，亮色用浅色面板',
 
         // 搜索增强
         searchOnEngine: '用{engine}搜索「{keyword}」',
@@ -460,13 +461,14 @@ const LANG_DATA = {
         iconModeTitle: 'Card icons',
         iconModeAuto: 'Auto',
         iconModeManual: 'Manual',
-        iconModeNote: 'Auto: use the real site icon, falling back to a built-in icon; Manual: only your picked and built-in icons. Right-click a card to pick an icon.',
+        iconModeNote: 'Auto: real icon first; Manual: picked only',
+        iconModeNoteTip: 'Auto: use the real site icon, falling back to a built-in icon; Manual: only your picked and built-in icons. Right-click a card to pick an icon.',
 
         // Theme
         themeTitle: 'Theme',
         themeDark: 'Dark',
         themeLight: 'Light',
-        themeNote: 'Dark is the default; Light uses pale cards and panels.',
+        themeNote: 'Dark by default; Light uses pale panels',
 
         // Search enhancements
         searchOnEngine: 'Search “{keyword}” with {engine}',

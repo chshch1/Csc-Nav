@@ -249,6 +249,14 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 
 ## 📝 更新日志
 
+### v0.4.8（2026-12-15）
+
+设置面板「界面主题 / 卡片图标」两段说明压到一行。
+
+- **文案收短**：中文「深色为默认，亮色用浅色面板」「自动优先真实图标，手选只用指定图标」；英文 `Dark by default; Light uses pale panels` / `Auto: real icon first; Manual: picked only`
+- **完整说明挪进悬停提示**：原来那段「取不到回退内置图标……右键卡片可单独指定图标」挂在两个分组的标题上（`data-i18n-title="iconModeNoteTip"`），短标签不丢信息
+- **实测**：1600×1000 下两栏各 265px，中英文四条说明 `getBoundingClientRect().height` 均为 15px（单行），`scrollWidth - clientWidth = 0`（不溢出）
+
 ### v0.4.7（2026-12-15）
 
 图标选择器改成「用过的就收起来」。
