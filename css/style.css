@@ -1316,8 +1316,9 @@ input[type="range"]::-webkit-slider-thumb:hover {
 
 /* ==================== 图标选择器 ==================== */
 .icon-picker-content {
-    width: min(92vw, 640px);
-    max-width: 640px;
+    /* 加宽一点，格子就能排成 13 列 8 行，一屏放全 104 个图标，不用滚 */
+    width: min(94vw, 780px);
+    max-width: 780px;
 }
 .icon-picker-target {
     margin: 6px 0 0;
@@ -1333,6 +1334,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 .icon-picker-actions .settings-action-btn {
     flex: 1;
+    justify-content: center;
+    text-align: center;
 }
 .icon-picker-actions .settings-action-btn[disabled] {
     opacity: 0.45;
@@ -1357,9 +1360,10 @@ input[type="range"]::-webkit-slider-thumb:hover {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
     gap: 8px;
-    max-height: 46vh;
     padding: 4px;
-    overflow-y: auto;
+    /* 不再限高：图标一次性铺满，屏幕实在矮时由外层 .modal-content 整体滚动兜底 */
+    max-height: none;
+    overflow-y: visible;
 }
 .icon-picker-item {
     display: flex;

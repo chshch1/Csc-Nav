@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-222%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-225%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：222 项断言（16 项静态检查 + 206 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：225 项断言（19 项静态检查 + 206 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -202,7 +202,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 222 项断言，无需浏览器
+npm test         # 225 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -249,6 +249,15 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.12（2026-12-15）
+
+图标选择器不再是一小块滚动区，一屏放全。
+
+- **一屏看全 104 个图标**：`.icon-picker-grid` 去掉 `max-height: 46vh` 与 `overflow-y: auto`；面板宽度 640 → 780px，格子从 11 列变 13 列、10 → 8 行。实测 1440×900 与 1366×768 下 `scrollHeight - clientHeight = 0`，弹窗高 661px
+- **矮屏兜底**：整块不再内部滚动，屏幕实在放不下时由 `.modal-content`（`max-height: 90vh`）整体滚动，不会出现「滚到底还有一节看不见」的双滚动条
+- **按钮文字与对齐**：「使用站点图标」→「站点图标」（英文 `Use site icon` → `Site icon`），两个按钮加 `justify-content: center`，文字居中
+- **测试**：`tests/check-static.js` 新增 3 项守护（网格不限高、面板宽度可排 13 列、按钮居中），总数 222 → 225 全绿
 
 ### v0.4.11（2026-12-15）
 

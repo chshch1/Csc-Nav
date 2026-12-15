@@ -102,5 +102,15 @@ check('亮色档覆盖所有关键控件（不留深色块）', uncovered.length
 check('「撤回导入」按钮已收短为「撤销」',
     /data-i18n="undoImport">撤销</.test(settingsHtml) && !/撤回导入<\/span>/.test(settingsHtml));
 
+// 图标选择器：一屏铺满 104 个图标（不再限高）；两个按钮文案短且居中
+const css = read('css/style.css');
+const pickerGrid = (css.match(/\.icon-picker-grid \{[^}]*\}/) || [''])[0];
+check('图标选择器网格不再限高（一屏显示全部）',
+    /max-height:\s*none/.test(pickerGrid) && !/max-height:\s*\d+vh/.test(pickerGrid), pickerGrid.replace(/\s+/g, ' ').slice(0, 90));
+check('图标选择器加宽到可排 13 列',
+    /\.icon-picker-content \{[^}]*780px/.test(css) && /minmax\(48px/.test(pickerGrid));
+const pickerActions = (css.match(/\.icon-picker-actions \.settings-action-btn \{[^}]*\}/) || [''])[0];
+check('图标选择器两个按钮居中', /justify-content:\s*center/.test(pickerActions), pickerActions.replace(/\s+/g, ' '));
+
 console.log('\n静态检查：' + (failed === 0 ? '全部通过' : failed + ' 项失败'));
 process.exit(failed === 0 ? 0 : 1);
