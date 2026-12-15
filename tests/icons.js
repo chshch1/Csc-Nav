@@ -1,46 +1,36 @@
 // 卡片图标三档（自动 / 手选 / 字母块）+ 手动覆盖层 + favicon 权限 回归
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
-
 const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('icons');
 const check = suite.check;
 
 function boot(options) {
     options = options || {};
-    const dom = new JSDOM(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'), {
-        url: 'https://localhost/index.html',
-        runScripts: 'dangerously',
-        pretendToBeVisual: true
-    });
-    const { window } = dom;
-    window.matchMedia = window.matchMedia || function() {
-        return { matches: false, addListener() {}, removeListener() {} };
-    };
-    if (options.seed) window.localStorage.setItem('bookList', options.seed);
-    if (options.settings) window.localStorage.setItem('nav_settings', options.settings);
-    if (options.manual) window.localStorage.setItem('manual_icon_map', options.manual);
-    if (options.iconMap) window.localStorage.setItem('icon_map', options.iconMap);
-    if (!options.noChrome) window.chrome = {
-        runtime: {
-            getManifest: function() { return { version: '9.9.9' }; },
-            getURL: function(p) { return 'chrome-extension://bdlacgfldlahjkhfnjjgmeaokmaaabkl' + p; }
+    const { window } = mountPage({
+        seeds: {
+            bookList: options.seed,
+            nav_settings: options.settings,
+            manual_icon_map: options.manual,
+            icon_map: options.iconMap
         },
-        storage: {
-            local: {
-                set: function(obj, cb) { if (cb) cb(); },
-                get: function(keys, cb) { if (cb) cb({}); }
-            },
-            onChanged: { addListener: function() {} }
+        before: function(win) {
+            if (!options.noChrome) win.chrome = {
+                runtime: {
+                    getManifest: function() { return { version: '9.9.9' }; },
+                    getURL: function(p) { return 'chrome-extension://bdlacgfldlahjkhfnjjgmeaokmaaabkl' + p; }
+                },
+                storage: {
+                    local: {
+                        set: function(obj, cb) { if (cb) cb(); },
+                        get: function(keys, cb) { if (cb) cb({}); }
+                    },
+                    onChanged: { addListener: function() {} }
+                }
+            };
+            if (options.fakeCanvas) installFakeCanvas(win);
         }
-    };
-    if (options.fakeCanvas) installFakeCanvas(window);
-    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
     });
     return window;
 }

@@ -1,10 +1,8 @@
 // P0 批改动回归：浏览器级快捷键、删除撤销、打开方式、批量操作条、右键「在此新建」
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
-
 const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('p0');
 const check = suite.check;
 
@@ -17,49 +15,37 @@ const SEED = JSON.stringify([
 
 function boot(options) {
     options = options || {};
-    const dom = new JSDOM(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'), {
-        url: options.url || 'https://localhost/index.html',
-        runScripts: 'dangerously',
-        pretendToBeVisual: true
-    });
-    const { window } = dom;
-    window.matchMedia = window.matchMedia || function() {
-        return { matches: false, addListener() {}, removeListener() {} };
-    };
-    window.localStorage.setItem('bookList', options.seed || SEED);
-    if (options.settings) window.localStorage.setItem('nav_settings', options.settings);
-
-    const calls = { tabs: [], windows: [], opened: [] };
-    window.__calls = calls;
-    window.open = function(url) { calls.opened.push(url); return null; };
-    const listeners = [];
-    window.__navListeners = listeners;
-    window.chrome = {
-        runtime: {
-            getManifest: function() { return { version: '9.9.9' }; },
-            getURL: function(p) { return 'chrome-extension://testid' + p; },
-            onMessage: { addListener: function(fn) { listeners.push(fn); } }
-        },
-        tabs: {
-            create: function(opts) { calls.tabs.push({ url: opts.url, active: opts.active !== false }); },
-            sendMessage: function() {}
-        },
-        windows: {
-            create: function(opts) { calls.windows.push(opts.url); }
-        },
-        storage: {
-            local: {
-                set: function(obj, cb) { if (cb) cb(); },
-                get: function(keys, cb) { if (cb) cb({}); }
-            },
-            onChanged: { addListener: function() {} }
+    const { window } = mountPage({
+        url: options.url,
+        seeds: { bookList: options.seed || SEED, nav_settings: options.settings },
+        before: function(win) {
+            const calls = { tabs: [], windows: [], opened: [] };
+            win.__calls = calls;
+            win.open = function(url) { calls.opened.push(url); return null; };
+            const listeners = [];
+            win.__navListeners = listeners;
+            win.chrome = {
+                runtime: {
+                    getManifest: function() { return { version: '9.9.9' }; },
+                    getURL: function(p) { return 'chrome-extension://testid' + p; },
+                    onMessage: { addListener: function(fn) { listeners.push(fn); } }
+                },
+                tabs: {
+                    create: function(opts) { calls.tabs.push({ url: opts.url, active: opts.active !== false }); },
+                    sendMessage: function() {}
+                },
+                windows: {
+                    create: function(opts) { calls.windows.push(opts.url); }
+                },
+                storage: {
+                    local: {
+                        set: function(obj, cb) { if (cb) cb(); },
+                        get: function(keys, cb) { if (cb) cb({}); }
+                    },
+                    onChanged: { addListener: function() {} }
+                }
+            };
         }
-    };
-
-    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
     });
     return window;
 }

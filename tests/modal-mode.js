@@ -1,17 +1,8 @@
 // 第四轮回归：弹窗内点空白不该触发校验红字；提交仍强制校验
-const fs=require('fs'), path=require('path');
-const { JSDOM }=require('jsdom');
-const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('modal-mode');
 const check = suite.check;
-const dom=new JSDOM(fs.readFileSync(path.join(DIR,'index.html'),'utf8'),{url:'https://localhost/index.html',runScripts:'dangerously',pretendToBeVisual:true});
-const {window}=dom;
-['js/sortable.min.js','js/lang.js','js/sanitize.js','js/main.js'].forEach(f=>{
-  let code=fs.readFileSync(path.join(DIR,f),'utf8');
-  if(f.endsWith('lang.js')) code=code.replace('const LANG_DATA','window.LANG_DATA');
-  window.eval(code);
-});
+const { window } = mountPage();
 setTimeout(async()=>{
   const doc=window.document, q=s=>doc.querySelector(s), wait=ms=>new Promise(r=>setTimeout(r,ms));
   const errState=id=>{const e=doc.getElementById(id); return e? (e.style.display==='block'&&e.textContent.trim()? '有红字:'+e.textContent : '无') : '无';};

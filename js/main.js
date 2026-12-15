@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.5.0',
+        version: EXT_VERSION || '0.5.1',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -108,8 +108,8 @@
     let searchDebounceTimer = null;
 
     // 表单验证相关的 AbortController
-    let addFormAbortController = null;
-    let editFormAbortController = null;
+    // 添加/编辑弹窗互斥，表单校验的 AbortController 共用一份，切模式时统一清掉
+    let formAbortController = null;
 
 // ==================== 图标持久化存储 ====================
 function saveIconMap() {
@@ -333,10 +333,7 @@ function assignIcon(id, fallbackName) {
         } else {
             availableIcons = remaining;
         }
-        for (let i = availableIcons.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
-        }
+        shuffleArray(availableIcons);
     }
 
     let chosen;
@@ -637,10 +634,7 @@ function syncIconMapWithItems(items) {
         }
     }
     if (needSave) {
-        for (let i = availableIcons.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
-        }
+        shuffleArray(availableIcons);
     }
 
     // 为新卡片分配图标（只针对 bookmark，folder 不需要图标）
@@ -793,17 +787,17 @@ function applyLanguage() {
     const titleEl = document.getElementById('pageTitle');
     if (titleEl) titleEl.textContent = t('pageTitle');
 
-        updateSearchPlaceholder();
-        updateFolderButtonText();
-        updateEmptyState();
-        updateFolderChildCounts();
+    updateSearchPlaceholder();
+    updateFolderButtonText();
+    updateEmptyState();
+    updateFolderChildCounts();
 
-        const appNameEl = document.querySelector('#aboutModal .about-version');
-        if (appNameEl) appNameEl.textContent = t('appNameFull');
-        updateDeleteConfirmMessage();
-    }
+    const appNameEl = document.querySelector('#aboutModal .about-version');
+    if (appNameEl) appNameEl.textContent = t('appNameFull');
+    updateDeleteConfirmMessage();
+}
 
-    function updateDeleteConfirmMessage() {
+function updateDeleteConfirmMessage() {
         const deleteMsg = document.getElementById('deleteConfirmMsg');
         const count = document.getElementById('batchDeleteCount');
         if (deleteMsg && count) {
@@ -1065,14 +1059,29 @@ function applyLanguage() {
         setDynamicStyle('dynamic-font-size', '.url-name { font-size: ' + (fontSize || DEFAULT_FONT_SIZE) + 'rem !important; }');
     }
 
-    function updateSetting(settingName, value, displayElement, displayFormatter) {
+    function updateSetting(settingName, value) {
         const settings = getSettings();
         settings[settingName] = value;
         saveSettings(settings);
-        if (displayElement) {
-            displayElement.innerText = displayFormatter ? displayFormatter(value) : value;
-        }
         applyAllSettings();
+    }
+
+    // 五个滑块行为一致：取值 → 更新旁边数字 → 落盘并应用
+    function bindRangeSetting(slider, valueEl, settingName, format, parseInts) {
+        if (!slider) return;
+        slider.addEventListener('input', function(e) {
+            const val = parseInts ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
+            if (valueEl) valueEl.innerText = format(val);
+            updateSetting(settingName, val);
+        });
+    }
+
+    // 交替行颜色：写入 + 立即重绘，取色器与「恢复默认」共用同一份逻辑
+    function setRowColor(name, color) {
+        const settings = getSettings();
+        settings[colorFieldName(name)] = color;
+        saveSettings(settings);
+        applyRowColors();
     }
 
     // ==================== 数据操作 ====================
@@ -1115,6 +1124,17 @@ function applyLanguage() {
             console.error('保存数据失败:', e);
             return false;
         }
+    }
+
+    // 覆盖式替换列表（导入 / 云端恢复 / 撤销导入）后的统一收尾：
+    // 图标映射跟着旧列表作废、回到根目录、退出搜索、重绘
+    function replaceList(list) {
+        clearIconMap();
+        if (!saveList(list)) return false;
+        currentFolderId = null;
+        currentSearchKeyword = '';
+        refreshList();
+        return true;
     }
 
     function getCurrentItems(allItems, filterKeyword) {
@@ -1216,10 +1236,7 @@ function deleteItems(ids) {
         clearManualIcon(id);
     }
     if (needSave) {
-        for (let i = availableIcons.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
-        }
+        shuffleArray(availableIcons);
         saveIconMap();
     }
     list = list.filter(v => !allIds.has(String(v.id)));
@@ -1668,6 +1685,34 @@ function activateModal(modal) {
     setTimeout(function() { try { target.focus(); } catch (e) {} }, 30);
 }
 
+// 打开弹窗的唯一入口：显示 + 接管焦点，别再手写 display/activate 两行
+function closeModalById(id) {
+    const modal = document.getElementById(id);
+    if (modal) modal.style.display = 'none';
+}
+
+function openModalById(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return null;
+    modal.style.display = 'flex';
+    activateModal(modal);
+    return modal;
+}
+
+// 表单校验的生存期：打开表单时挂上，切模式/关闭时统一 abort，避免监听器越挂越多
+function stopFormValidation() {
+    if (formAbortController) {
+        formAbortController.abort();
+        formAbortController = null;
+    }
+}
+
+function startFormValidation(setup) {
+    stopFormValidation();
+    formAbortController = new AbortController();
+    setup(formAbortController.signal);
+}
+
 // 弹窗关掉后把焦点还给触发它的按钮，键盘/读屏用户不会丢失位置
 function bindModalFocusReturn() {
     if (typeof MutationObserver === 'undefined') return;
@@ -1836,11 +1881,7 @@ function bindModalFocusTrap() {
                 '<span class="highlight-delete">' + selectedItems.size + '</span>' +
                 t('deleteConfirmSuffix');
         }
-        const modal = document.getElementById('batchDeleteModal');
-        if (modal) {
-            modal.style.display = 'flex';
-            activateModal(modal);
-        }
+        openModalById('batchDeleteModal');
     }
 
     function confirmBatchDelete() {
@@ -1852,8 +1893,7 @@ function bindModalFocusTrap() {
         }
         deactivateDeleteMode();
         refreshList();
-        const modal = document.getElementById('batchDeleteModal');
-        if (modal) modal.style.display = 'none';
+        closeModalById('batchDeleteModal');
         updateDeleteCount();
         offerDeleteUndo(count);
     }
@@ -1993,15 +2033,11 @@ function bindModalFocusTrap() {
 
     function deactivateEditMode() {
         editMode = false;
-        const modal = document.getElementById('editModal');
-        if (modal) modal.style.display = 'none';
+        closeModalById('editModal');
         clearSelection();
         updateBtnActiveState();
         refreshList();
-        if (editFormAbortController) {
-            editFormAbortController.abort();
-            editFormAbortController = null;
-        }
+        stopFormValidation();
     }
 
     function updateBtnActiveState() {
@@ -2432,16 +2468,9 @@ function clearStatsCloseTimer() {
         if (urlEl) urlEl.value = item.url || '';
         const urlGroup = document.getElementById('editUrlGroup');
         if (urlGroup) urlGroup.style.display = isFolder(item) ? 'none' : 'block';
-        const modal = document.getElementById('editModal');
-        if (modal) modal.style.display = 'flex';
-        if (editFormAbortController) {
-            editFormAbortController.abort();
-            editFormAbortController = null;
-        }
-        editFormAbortController = new AbortController();
-        setupEditFormValidation(editFormAbortController.signal);
+        startFormValidation(setupEditFormValidation);
         if (editFormValidators) editFormValidators.reset();
-        activateModal(modal);
+        openModalById('editModal');
     }
 
     function editCardById(id) {
@@ -2914,7 +2943,6 @@ function clearStatsCloseTimer() {
             return;
         }
         currentFolderId = folderId;
-        updateFolderButtonText();
         refreshList();
     }
 
@@ -2923,7 +2951,6 @@ function clearStatsCloseTimer() {
             clearLocalSearch();
         }
         currentFolderId = null;
-        updateFolderButtonText();
         refreshList();
     }
 
@@ -2937,7 +2964,6 @@ function clearStatsCloseTimer() {
         const folder = allItems.find(v => String(v.id) === String(currentFolderId));
         if (folder && folder.parentId) currentFolderId = folder.parentId;
         else currentFolderId = null;
-        updateFolderButtonText();
         refreshList();
     }
 
@@ -2969,18 +2995,14 @@ function clearStatsCloseTimer() {
             if (input) input.focus();
         }, 100);
 
-        if (addFormAbortController) {
-            addFormAbortController.abort();
-            addFormAbortController = null;
-        }
+        stopFormValidation();
         const nameEl = document.getElementById('addName');
         const urlEl = document.getElementById('addUrl');
         const nameErr = document.getElementById('addNameError');
         const urlErr = document.getElementById('addUrlError');
         if (nameEl) clearFieldValidation(nameEl, nameErr);
         if (urlEl) clearFieldValidation(urlEl, urlErr);
-        addFormAbortController = new AbortController();
-        setupAddFormValidation(addFormAbortController.signal);
+        startFormValidation(setupAddFormValidation);
     }
 
     function submitAdd() {
@@ -3010,16 +3032,12 @@ function clearStatsCloseTimer() {
             showMessage(t('msgSaveFailed'), true);
             return;
         }
-        const modal = document.getElementById('addModal');
-        if (modal) modal.style.display = 'none';
+        closeModalById('addModal');
         refreshList();
         if (nameInput) nameInput.value = '';
         if (urlInput) urlInput.value = '';
         exitAllModes();
-        if (addFormAbortController) {
-            addFormAbortController.abort();
-            addFormAbortController = null;
-        }
+        stopFormValidation();
     }
 
     function submitEdit() {
@@ -3059,12 +3077,8 @@ function clearStatsCloseTimer() {
         openAddModal();
         // 从「目录」进入：文件夹模式，不显示网址栏
         applyAddModalMode(true);
-        if (addFormAbortController) {
-            addFormAbortController.abort();
-            addFormAbortController = null;
-        }
-        addFormAbortController = new AbortController();
-        setupAddFormValidation(addFormAbortController.signal);
+        stopFormValidation();
+        startFormValidation(setupAddFormValidation);
     }
 
     // ==================== 表单验证函数 ====================
@@ -3346,42 +3360,22 @@ function clearStatsCloseTimer() {
     async function uploadToNutstore(username, password, data, filename, dirPath) {
         const auth = getAuthHeader(username, password);
         const targetDir = dirPath || APP_CONFIG.BACKUP_DIR;
+        const fileUrl = APP_CONFIG.WEBDAV_SERVER + targetDir + filename;
+        // 坚果云对「首次创建 + 写入」有时要求分两步，404 时先建空文件再写
+        const put = (contentType, body) => fetchWithTimeout(fileUrl, {
+            method: 'PUT',
+            headers: Object.assign({ 'Authorization': auth }, contentType ? { 'Content-Type': contentType } : {}),
+            body: body
+        });
         try {
             await ensureDirectory(username, password, targetDir);
-            const fileUrl = APP_CONFIG.WEBDAV_SERVER + targetDir + filename;
-            const response = await fetchWithTimeout(fileUrl, {
-                method: 'PUT',
-                headers: {
-                    'Authorization': auth,
-                    'Content-Type': 'application/json'
-                },
-                body: data
-            });
-            if (response.ok || response.status === 201 || response.status === 204) {
-                return { success: true };
-            }
+            const response = await put('application/json', data);
+            if (response.ok) return { success: true };
             if (response.status === 404) {
-                const createResponse = await fetchWithTimeout(fileUrl, {
-                    method: 'PUT',
-                    headers: {
-                        'Authorization': auth,
-                        'Content-Type': 'application/octet-stream',
-                        'Content-Length': '0'
-                    },
-                    body: ''
-                });
-                if (createResponse.ok || createResponse.status === 201 || createResponse.status === 204) {
-                    const writeResponse = await fetchWithTimeout(fileUrl, {
-                        method: 'PUT',
-                        headers: {
-                            'Authorization': auth,
-                            'Content-Type': 'application/json'
-                        },
-                        body: data
-                    });
-                    if (writeResponse.ok || writeResponse.status === 201 || writeResponse.status === 204) {
-                        return { success: true };
-                    }
+                const createResponse = await put('application/octet-stream', '');
+                if (createResponse.ok) {
+                    const writeResponse = await put('application/json', data);
+                    if (writeResponse.ok) return { success: true };
                 }
             }
             return { success: false, status: response.status };
@@ -3390,22 +3384,8 @@ function clearStatsCloseTimer() {
         }
     }
 
-    async function downloadFromNutstore(username, password, filename) {
-        const auth = getAuthHeader(username, password);
-        const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
-        try {
-            const response = await fetchWithTimeout(fileUrl, {
-                method: 'GET',
-                headers: { 'Authorization': auth }
-            });
-            if (response.ok) {
-                const data = await response.json();
-                return { success: true, data: data };
-            }
-            return { success: false, status: response.status };
-        } catch (e) {
-            return { success: false, error: e.message };
-        }
+    function downloadFromNutstore(username, password, filename) {
+        return downloadFromPath(username, password, APP_CONFIG.BACKUP_DIR, filename);
     }
 
     // ==================== 历史版本（按时间归档，保留最近 N 份） ====================
@@ -3651,11 +3631,10 @@ function clearStatsCloseTimer() {
             t('confirm') || '确认',
             confirmMsg,
             function() {
-                clearIconMap();
-                saveList(validData);
-                currentFolderId = null;
-                currentSearchKeyword = '';
-                refreshList();
+                if (!replaceList(validData)) {
+                    showMessage(t('msgSaveFailed'), true);
+                    return;
+                }
                 showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }) + describeSanitizeReport(), false);
             }
         );
@@ -3878,17 +3857,12 @@ function clearStatsCloseTimer() {
             if (fontSizeSlider) fontSizeSlider.value = settings.fontSize || DEFAULT_FONT_SIZE;
             if (fontSizeValue) fontSizeValue.innerText = (settings.fontSize || DEFAULT_FONT_SIZE).toFixed(1) + 'rem';
             updateLangButtons();
-            const modal = document.getElementById('settingsModal');
-            if (modal) {
-                modal.style.display = 'flex';
-                activateModal(modal);
-            }
+            openModalById('settingsModal');
         }
 
         if (settingsBtn) settingsBtn.addEventListener('click', function() { exitAllModes(); openModal(); });
         if (closeBtn) closeBtn.addEventListener('click', function() {
-            const modal = document.getElementById('settingsModal');
-            if (modal) modal.style.display = 'none';
+            closeModalById('settingsModal');
         });
 
         window.addEventListener('click', function(e) {
@@ -3918,15 +3892,13 @@ function clearStatsCloseTimer() {
                 const list = getList();
                 if (list.length === 0) { showMessage(t('msgNoDataToExport'), true); return; }
                 exportData();
-                const modal = document.getElementById('settingsModal');
-                if (modal) modal.style.display = 'none';
+                closeModalById('settingsModal');
             });
         }
         if (importBtn) {
             importBtn.addEventListener('click', function() {
                 importData();
-                const modal = document.getElementById('settingsModal');
-                if (modal) modal.style.display = 'none';
+                closeModalById('settingsModal');
             });
         }
         if (undoImportBtn) {
@@ -3934,75 +3906,29 @@ function clearStatsCloseTimer() {
                 undoImport();
             });
         }
-        if (maxColSlider) {
-            maxColSlider.addEventListener('input', function(e) {
-                const val = parseInt(e.target.value, 10);
-                if (maxColValue) maxColValue.innerText = val;
-                updateSetting('maxColumns', val, null);
-            });
-        }
-        if (opacitySlider) {
-            opacitySlider.addEventListener('input', function(e) {
-                const val = parseInt(e.target.value, 10);
-                if (opacityValue) opacityValue.innerText = val + '%';
-                updateSetting('opacity', val, null);
-            });
-        }
-        if (fontSizeSlider) {
-            fontSizeSlider.addEventListener('input', function(e) {
-                const val = parseFloat(e.target.value);
-                if (fontSizeValue) fontSizeValue.innerText = val.toFixed(1) + 'rem';
-                updateSetting('fontSize', val, null);
-            });
-        }
-        if (rowGapSlider) {
-            rowGapSlider.addEventListener('input', function(e) {
-                const val = parseFloat(e.target.value);
-                if (rowGapValue) rowGapValue.innerText = val.toFixed(1) + 'px';
-                updateSetting('rowGap', val, null);
-            });
-        }
-        if (colGapSlider) {
-            colGapSlider.addEventListener('input', function(e) {
-                const val = parseFloat(e.target.value);
-                if (colGapValue) colGapValue.innerText = val.toFixed(1) + 'px';
-                updateSetting('colGap', val, null);
-            });
-        }
+        bindRangeSetting(maxColSlider, maxColValue, 'maxColumns', function(v) { return String(v); }, true);
+        bindRangeSetting(opacitySlider, opacityValue, 'opacity', function(v) { return v + '%'; }, true);
+        bindRangeSetting(fontSizeSlider, fontSizeValue, 'fontSize', function(v) { return v.toFixed(1) + 'rem'; });
+        bindRangeSetting(rowGapSlider, rowGapValue, 'rowGap', function(v) { return v.toFixed(1) + 'px'; });
+        bindRangeSetting(colGapSlider, colGapValue, 'colGap', function(v) { return v.toFixed(1) + 'px'; });
         if (oddPicker) {
-            oddPicker.addEventListener('input', function(e) {
-                const settings = getSettings();
-                settings[colorFieldName('odd')] = e.target.value;
-                saveSettings(settings);
-                applyRowColors();
-            });
+            oddPicker.addEventListener('input', function(e) { setRowColor('odd', e.target.value); });
         }
         if (evenPicker) {
-            evenPicker.addEventListener('input', function(e) {
-                const settings = getSettings();
-                settings[colorFieldName('even')] = e.target.value;
-                saveSettings(settings);
-                applyRowColors();
-            });
+            evenPicker.addEventListener('input', function(e) { setRowColor('even', e.target.value); });
         }
         if (resetOdd) {
             resetOdd.addEventListener('click', function() {
                 const value = isLightTheme() ? DEFAULT_LIGHT_ODD_COLOR : DEFAULT_ODD_COLOR;
                 if (oddPicker) oddPicker.value = value;
-                const settings = getSettings();
-                settings[colorFieldName('odd')] = value;
-                saveSettings(settings);
-                applyRowColors();
+                setRowColor('odd', value);
             });
         }
         if (resetEven) {
             resetEven.addEventListener('click', function() {
                 const value = isLightTheme() ? DEFAULT_LIGHT_EVEN_COLOR : DEFAULT_EVEN_COLOR;
                 if (evenPicker) evenPicker.value = value;
-                const settings = getSettings();
-                settings[colorFieldName('even')] = value;
-                saveSettings(settings);
-                applyRowColors();
+                setRowColor('even', value);
             });
         }
         const iconModeGroup = document.getElementById('iconModeGroup');
@@ -4111,14 +4037,10 @@ function clearStatsCloseTimer() {
         }
         const restored = sanitizeItems(data);
         showConfirm(t('undoImportConfirmTitle'), t('undoImportConfirmText', { count: restored.length }), function() {
-            if (!saveList(restored)) {
+            if (!replaceList(restored)) {
                 showMessage(t('msgSaveFailed'), true);
                 return;
             }
-            clearIconMap();
-            currentFolderId = null;
-            currentSearchKeyword = '';
-            refreshList();
             showMessage(t('msgUndoImportDone', { count: restored.length }) + describeSanitizeReport(), false);
         });
     }
@@ -4156,14 +4078,10 @@ function clearStatsCloseTimer() {
                 // 覆盖式导入必须先确认，避免误覆盖既有数据
                 showConfirm(t('importConfirmTitle'), t('importConfirmText', { count: validData.length }), function() {
                     savePreImportSnapshot();
-                    if (!saveList(validData)) {
+                    if (!replaceList(validData)) {
                         showMessage(t('msgSaveFailed'), true);
                         return;
                     }
-                    clearIconMap();
-                    currentFolderId = null;
-                    currentSearchKeyword = '';
-                    refreshList();
                     showMessage(t('msgImportSuccess', { count: validData.length }) + ' ' + t('msgImportSnapshotKept') + describeSanitizeReport(), false);
                 });
             });
@@ -4406,17 +4324,12 @@ function clearStatsCloseTimer() {
         if (aboutBtn) {
             aboutBtn.addEventListener('click', function() {
                 exitAllModes();
-                const modal = document.getElementById('aboutModal');
-                if (modal) {
-                    modal.style.display = 'flex';
-                    activateModal(modal);
-                }
+                openModalById('aboutModal');
             });
         }
         if (closeAboutBtn) {
             closeAboutBtn.addEventListener('click', function() {
-                const modal = document.getElementById('aboutModal');
-                if (modal) modal.style.display = 'none';
+                closeModalById('aboutModal');
             });
         }
     }
@@ -4432,12 +4345,8 @@ function clearStatsCloseTimer() {
         const cancelAdd = document.getElementById('cancelAddBtn');
         if (cancelAdd) {
             cancelAdd.addEventListener('click', function() {
-                const modal = document.getElementById('addModal');
-                if (modal) modal.style.display = 'none';
-                if (addFormAbortController) {
-                    addFormAbortController.abort();
-                    addFormAbortController = null;
-                }
+                closeModalById('addModal');
+                stopFormValidation();
             });
         }
 
@@ -4466,8 +4375,7 @@ function clearStatsCloseTimer() {
         const cancelBatch = document.getElementById('cancelBatchDeleteBtn');
         if (cancelBatch) {
             cancelBatch.addEventListener('click', function() {
-                const modal = document.getElementById('batchDeleteModal');
-                if (modal) modal.style.display = 'none';
+                closeModalById('batchDeleteModal');
             });
         }
 

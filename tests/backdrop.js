@@ -1,22 +1,9 @@
 // 复现并验证「弹窗内拖选文字，指针划出框外松手导致弹窗自动关闭」
-const fs = require('fs');
-const path = require('path');
-const { JSDOM } = require('jsdom');
-const DIR = path.resolve(__dirname, '..');
-
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('backdrop');
 const check = suite.check;
 
-const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
-const dom = new JSDOM(html, { url: 'https://localhost/index.html', runScripts: 'dangerously', pretendToBeVisual: true });
-const { window } = dom;
-window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
-['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-    let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-    if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-    window.eval(code);
-});
+const { window } = mountPage();
 
 setTimeout(() => {
     const doc = window.document;

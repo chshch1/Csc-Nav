@@ -1,12 +1,7 @@
 // P1-4~6 / P2-3·4·6 批改动回归：
 // 搜索升级（前缀优先 / 拼音首字母 / 百度兜底）、WebDAV 版本化、亮色与跟随系统主题、
 // 搜索框 combobox 语义、Toast aria-live、文件夹「打开全部」，以及「排序功能已移除」的守护断言
-const fs = require('fs');
-const path = require('path');
-const { JSDOM } = require('jsdom');
-
-const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('p1p2');
 const check = suite.check;
 
@@ -19,51 +14,46 @@ const SEED = JSON.stringify([
 
 function boot(options) {
     options = options || {};
-    const dom = new JSDOM(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'), {
-        url: 'https://localhost/index.html',
-        runScripts: 'dangerously',
-        pretendToBeVisual: true
-    });
-    const { window } = dom;
-    window.matchMedia = function(query) {
-        const matches = !!(options.prefersLight && /prefers-color-scheme:\s*light/.test(query));
-        return {
-            matches: matches,
-            media: query,
-            addListener: function() {},
-            removeListener: function() {},
-            addEventListener: function() {},
-            removeEventListener: function() {}
-        };
-    };
-    window.localStorage.setItem('bookList', options.seed || SEED);
-    if (options.settings) window.localStorage.setItem('nav_settings', JSON.stringify(options.settings));
-    if (options.lang) window.localStorage.setItem('nav_language', options.lang);
-
-    const calls = { tabs: [], windows: [], opened: [] };
-    window.__calls = calls;
-    window.open = function(url) { calls.opened.push(url); return null; };
-    window.chrome = {
-        runtime: {
-            getManifest: function() { return { version: '9.9.9' }; },
-            getURL: function(p) { return 'chrome-extension://testid' + p; },
-            onMessage: { addListener: function() {} }
+    const { window } = mountPage({
+        scripts: ['js/sortable.min.js', 'js/pinyin.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'],
+        seeds: {
+            bookList: options.seed || SEED,
+            nav_settings: options.settings ? JSON.stringify(options.settings) : undefined,
+            nav_language: options.lang
         },
-        tabs: {
-            create: function(opts) { calls.tabs.push({ url: opts.url, active: opts.active !== false }); },
-            sendMessage: function() {}
-        },
-        windows: { create: function(opts) { calls.windows.push(opts.url); } },
-        storage: {
-            local: { set: function(o, cb) { if (cb) cb(); }, get: function(k, cb) { if (cb) cb({}); } },
-            onChanged: { addListener: function() {} }
+        before: function(win) {
+            // 主题用例需要伪造 prefers-color-scheme: light
+            win.matchMedia = function(query) {
+                const matches = !!(options.prefersLight && /prefers-color-scheme:\s*light/.test(query));
+                return {
+                    matches: matches,
+                    media: query,
+                    addListener: function() {},
+                    removeListener: function() {},
+                    addEventListener: function() {},
+                    removeEventListener: function() {}
+                };
+            };
+            const calls = { tabs: [], windows: [], opened: [] };
+            win.__calls = calls;
+            win.open = function(url) { calls.opened.push(url); return null; };
+            win.chrome = {
+                runtime: {
+                    getManifest: function() { return { version: '9.9.9' }; },
+                    getURL: function(p) { return 'chrome-extension://testid' + p; },
+                    onMessage: { addListener: function() {} }
+                },
+                tabs: {
+                    create: function(opts) { calls.tabs.push({ url: opts.url, active: opts.active !== false }); },
+                    sendMessage: function() {}
+                },
+                windows: { create: function(opts) { calls.windows.push(opts.url); } },
+                storage: {
+                    local: { set: function(o, cb) { if (cb) cb(); }, get: function(k, cb) { if (cb) cb({}); } },
+                    onChanged: { addListener: function() {} }
+                }
+            };
         }
-    };
-
-    ['js/sortable.min.js', 'js/pinyin.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
     });
     return window;
 }

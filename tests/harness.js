@@ -53,41 +53,37 @@ function createSuite(name) {
     return { check: check, results: results, passed: passed, failed: failed, finish: finish, exit: exit, run: run };
 }
 
-// jsdom 启动：加载 index.html + 可选桩（chrome / localStorage 种子）
-function bootPage(options) {
+// jsdom 启动：解析 index.html → 装桩 → 写种子 → 按顺序 eval 脚本。
+// 各测试原本各抄一份这段样板，现在统一在这里；差异部分走 before(window) 钩子。
+function mountPage(options) {
+    options = options || {};
     const fs = require('fs');
     const path = require('path');
     const { JSDOM } = require('jsdom');
     const DIR = path.resolve(__dirname, '..');
-    options = options || {};
-    const dom = new JSDOM(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'), {
-        url: 'https://localhost/index.html',
+    const file = options.file || 'index.html';
+    const dom = new JSDOM(fs.readFileSync(path.join(DIR, file), 'utf8'), {
+        url: options.url || 'https://localhost/index.html',
         runScripts: 'dangerously',
         pretendToBeVisual: true
     });
-    const { window } = dom;
+    const window = dom.window;
     window.matchMedia = window.matchMedia || function() {
         return { matches: false, addListener: function() {}, removeListener: function() {} };
     };
-    if (options.seed) window.localStorage.setItem('bookList', options.seed);
-    if (options.settings) window.localStorage.setItem('nav_settings', options.settings);
-    if (options.manual) window.localStorage.setItem('manual_icon_map', options.manual);
-    if (!options.noChrome) {
-        window.chrome = {
-            runtime: {
-                getManifest: function() { return { version: '9.9.9' }; },
-                getURL: function(p) { return 'chrome-extension://bdlacgfldlahjkhfnjjgmeaokmaaabkl' + p; }
-            },
-            storage: {
-                local: {
-                    set: function(obj, cb) { if (cb) cb(); },
-                    get: function(keys, cb) { if (cb) cb({}); }
-                },
-                onChanged: { addListener: function() {} }
-            }
-        };
-    }
+    // 桩（chrome / canvas / 配额限制等）要在写种子之前装好
+    if (options.before) options.before(window);
+    const seeds = options.seeds || {};
+    Object.keys(seeds).forEach(function(key) {
+        if (seeds[key] !== undefined && seeds[key] !== null) window.localStorage.setItem(key, seeds[key]);
+    });
+    (options.scripts || ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js']).forEach(function(f) {
+        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
+        // lang.js 用 const 声明，eval 时要挂到 window 上才能被 main.js 读到
+        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
+        window.eval(code);
+    });
     return { window: window, dom: dom, DIR: DIR };
 }
 
-module.exports = { createSuite: createSuite, bootPage: bootPage };
+module.exports = { createSuite: createSuite, mountPage: mountPage };

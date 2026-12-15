@@ -1,28 +1,12 @@
 // 用 jsdom 对构建后的新标签页做一轮冒烟测试
-const path = require('path');
-const { JSDOM } = require('jsdom');
-
-const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('core');
 const check = suite.check;
 
 (async () => {
-    const fs = require('fs');
-    const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
-    const dom = new JSDOM(html, {
-        url: 'https://localhost/index.html',
-        runScripts: 'dangerously',
-        pretendToBeVisual: true
-    });
-    const { window } = dom;
-    window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
-    // 手工按顺序注入脚本，jsdom 不解析 file/相对资源
-    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
-    });
+    const mounted = mountPage();
+    const window = mounted.window;
+    const dom = mounted.dom;
     const errors = [];
     window.addEventListener('error', e => errors.push('window error: ' + e.message));
     await new Promise(r => setTimeout(r, 800)); // 等脚本加载 + 初始化

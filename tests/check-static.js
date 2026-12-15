@@ -30,6 +30,8 @@ check('main.js 版本兜底常量与 manifest 一致',
 
 // 不允许再出现手写死的 UI 版本号（历史 bug：popup 写死 2.4.0）
 check('popup.js 不再有硬编码版本常量', !/const APP_VERSION = '\d/.test(popupJs));
+// 历史上 popup.html 里写过 v2.4.0，脚本虽然在运行时覆盖，但刷新瞬间会闪出旧号
+check('popup.html 不留硬编码版本号', !/id="appVersion">\s*v\d/.test(read('popup.html')));
 
 // index.html / popup.html 引用的脚本文件必须真实存在，且 sanitize.js 要排在 main.js 之前
 const indexHtml = read('index.html');

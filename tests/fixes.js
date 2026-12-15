@@ -1,58 +1,43 @@
 // 2.6.0 修复回归：保存失败提示、损坏数据保护、版本号来源、导入快照与撤回、键盘可达
-const fs = require('fs');
-const path = require('path');
-const { JSDOM } = require('jsdom');
-
-const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('fixes');
 const check = suite.check;
 
+// 每个用例只关心自己那份桩：配额写满、storage 监听、种子数据
 function boot(options) {
     options = options || {};
-    const dom = new JSDOM(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'), {
-        url: 'https://localhost/index.html',
-        runScripts: 'dangerously',
-        pretendToBeVisual: true
-    });
-    const { window } = dom;
-    window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
-    if (options.seed) {
-        window.localStorage.setItem('bookList', options.seed);
-    }
-    if (options.quotaFull) {
-        // 模拟存储写满：setItem 抛 QuotaExceededError
-        const origSet = window.localStorage.setItem.bind(window.localStorage);
-        let allowSeed = true;
-        window.localStorage.setItem = function(k, v) {
-            if (allowSeed && k === 'bookList' && !window.__seeded) { window.__seeded = true; return origSet(k, v); }
-            if (options.quotaFull && k === 'bookList') {
-                const err = new window.Error('quota');
-                err.name = 'QuotaExceededError';
-                throw err;
+    const { window } = mountPage({
+        seeds: { bookList: options.seed },
+        before: function(win) {
+            if (options.quotaFull) {
+                // 模拟存储写满：setItem 抛 QuotaExceededError（首条种子要放行，否则起不来）
+                const origSet = win.localStorage.setItem.bind(win.localStorage);
+                win.localStorage.setItem = function(k, v) {
+                    if (k === 'bookList' && !win.__seeded) { win.__seeded = true; return origSet(k, v); }
+                    if (k === 'bookList') {
+                        const err = new win.Error('quota');
+                        err.name = 'QuotaExceededError';
+                        throw err;
+                    }
+                    return origSet(k, v);
+                };
             }
-            return origSet(k, v);
-        };
-    }
-    if (options.chromeMock) {
-        window.__storageListeners = [];
-        window.chrome = {
-            runtime: { getManifest: function() { return { version: '9.9.9' }; } },
-            storage: {
-                local: {
-                    set: function(obj, cb) { if (cb) cb(); },
-                    get: function(keys, cb) { if (cb) cb({}); }
-                },
-                onChanged: {
-                    addListener: function(fn) { window.__storageListeners.push(fn); }
-                }
+            if (options.chromeMock) {
+                win.__storageListeners = [];
+                win.chrome = {
+                    runtime: { getManifest: function() { return { version: '9.9.9' }; } },
+                    storage: {
+                        local: {
+                            set: function(obj, cb) { if (cb) cb(); },
+                            get: function(keys, cb) { if (cb) cb({}); }
+                        },
+                        onChanged: {
+                            addListener: function(fn) { win.__storageListeners.push(fn); }
+                        }
+                    }
+                };
             }
-        };
-    }
-    ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'].forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
+        }
     });
     return window;
 }

@@ -1,30 +1,26 @@
 // 第二轮：popup / #settings / 镜像恢复 等边界场景
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
-
 const DIR = path.resolve(__dirname, '..');
-const { createSuite } = require('./harness');
+const { createSuite, mountPage } = require('./harness');
 const suite = createSuite('popup-mirror');
 const check = suite.check;
 
 function loadPage(file, url, chromeMock, langOverride) {
-    const html = fs.readFileSync(path.join(DIR, file), 'utf8');
-    const dom = new JSDOM(html, { url: url, runScripts: 'dangerously', pretendToBeVisual: true });
-    const { window } = dom;
-    if (chromeMock) window.chrome = chromeMock;
-    window.matchMedia = window.matchMedia || function() { return { matches: false, addListener() {}, removeListener() {} }; };
-    window.open = function() {};
-    const scripts = file === 'popup.html' ? ['js/popup.js'] : ['js/sortable.min.js', 'js/lang.js', 'js/sanitize.js', 'js/main.js'];
     const errors = [];
-    window.addEventListener('error', e => errors.push(e.message));
-    scripts.forEach(function(f) {
-        let code = fs.readFileSync(path.join(DIR, f), 'utf8');
-        if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
-        window.eval(code);
+    const mounted = mountPage({
+        file: file,
+        url: url,
+        scripts: file === 'popup.html' ? ['js/popup.js'] : undefined,
+        before: function(win) {
+            if (chromeMock) win.chrome = chromeMock;
+            win.open = function() {};
+            win.addEventListener('error', function(e) { errors.push(e.message); });
+        }
     });
-    if (langOverride) window.localStorage.setItem('nav_language', langOverride);
-    return { dom, window, errors };
+    // 语言覆盖要在脚本跑完后写，下一次读配置时才生效
+    if (langOverride) mounted.window.localStorage.setItem('nav_language', langOverride);
+    return { dom: mounted.dom, window: mounted.window, errors: errors };
 }
 
 (async () => {

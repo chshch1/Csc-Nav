@@ -204,7 +204,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 ```bash
 npm ci           # 严格按 package-lock.json 装依赖（只装 jsdom 与 eslint，不是运行时依赖）
 npm run lint     # ESLint：未定义变量、重复声明、不可达代码、写了没用的变量
-npm test         # 266 项断言，无需浏览器
+npm test         # 267 项断言，无需浏览器
 npm run verify   # lint + test 一起跑
 ```
 
@@ -264,6 +264,20 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.5.1（2026-12-15）
+
+只做减法和去重，行为不变。
+
+- **`main.js` 净减 92 行**：三处手写 Fisher-Yates 洗牌统一走 `shuffleArray()`；弹窗开关统一为 `openModalById()` / `closeModalById()`（原来 5 处开、9 处关各写一遍 `display` + `activateModal`）
+- **表单校验控制器合一**：`addFormAbortController` 与 `editFormAbortController` 合并成一份 `formAbortController`，配 `startFormValidation()` / `stopFormValidation()`，六个散落的 abort 块收成一行
+- **设置面板去重**：五个滑块改用 `bindRangeSetting()`，取色器与「恢复默认」共用 `setRowColor()`；`updateSetting()` 去掉从未被用到的显示参数
+- **WebDAV 去重**：`downloadFromNutstore()` 直接委托 `downloadFromPath()`（原本两份同构的下载实现，只差目录常量）；`uploadToNutstore()` 的三连 PUT 收成局部 `put()`，重复请求头只写一次
+- **导入/恢复收尾统一**：导入、云端恢复、撤销导入三处「清图标 → 存列表 → 回根目录 → 退搜索 → 重绘」合并为 `replaceList()`；顺带修掉云端恢复时 `saveList` 失败不报错的小毛病
+- **删冗余调用**：`refreshList()` 内部已经更新目录按钮与统计，`navigateToFolder/Root/Up` 里额外的 `updateFolderButtonText()` 是重复劳动，删掉
+- **测试样板去重**：`tests/harness.js` 新增 `mountPage()`（JSDOM + 桩 + 种子 + 按序 eval），七个测试文件各自那份 20 行启动样板全部收敛，测试代码净减约 190 行；`jsdom` 只在 harness 里 require 一次
+- **`popup.html` 去掉残留的 `v2.4.0`**：脚本运行时会覆盖，但刷新瞬间会闪出旧版本号；`check-static` 增加一条守护断言
+- **测试**：266 → 267 项，`npm run lint` 干净，真机 E2E 11/11
 
 ### v0.5.0（2026-12-15）
 
