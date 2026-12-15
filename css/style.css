@@ -1535,7 +1535,14 @@ html[data-theme="light"] .settings-action-btn {
 }
 html[data-theme="light"] .settings-action-btn:hover { background: #d3dce8; filter: none; }
 html[data-theme="light"] .settings-action-btn.active { background: #3b82f6; color: #fff; }
-html[data-theme="light"] .modal-btn.cancel-btn { background: #e2e8f0; color: #334155; }
+/* 弹窗底部按钮：深色档是「透明底 + 分栏竖线」，亮色档只换字色，别只给「取消」加灰块造成左右不对称 */
+html[data-theme="light"] .modal-btn { color: #334155; background: transparent; }
+html[data-theme="light"] .modal-btn:first-child:not(:only-child) { border-right-color: rgba(15, 23, 42, 0.1); }
+html[data-theme="light"] .modal-btn.cancel-btn { background: transparent; color: #475569; }
+html[data-theme="light"] .modal-btn.cancel-btn:hover { background: rgba(15, 23, 42, 0.06); }
+html[data-theme="light"] .modal-btn.confirm-btn { color: #2563eb; }
+html[data-theme="light"] .modal-btn.confirm-btn:hover { background: rgba(37, 99, 235, 0.08); }
+html[data-theme="light"] .modal-btn.delete-confirm { color: #dc2626; }
 /* 档位按钮允许换行，窄面板下别把标签挤成一条 */
 .settings-btn-group { flex-wrap: wrap; }
 .settings-btn-group .settings-action-btn { min-width: 72px; }
