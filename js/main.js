@@ -14,6 +14,8 @@
     // 若混在一起，老用户的每条卡片都会被误判成「手动指定」，站点图标永远出不来。
     const MANUAL_ICON_KEY = 'manual_icon_map';
     const FAVICON_SIZE = 32;
+    // 探测「Chrome 拿不到真图标时返回的那张默认地球图」用的假域名，永远不会有缓存
+    const FAVICON_PROBE_PAGE = 'https://csc-nav-probe.invalid/';
     const DEFAULT_ODD_COLOR = "#1a3a4a";
     const DEFAULT_EVEN_COLOR = "#4a2a3a";
     const DEFAULT_OPACITY = 60;
@@ -33,7 +35,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.2.0',
+        version: EXT_VERSION || '0.2.1',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -193,8 +195,9 @@ function clearAllManualIcons() {
 
 // ==================== 图标系统初始化 ====================
 function initIconSystem() {
-    // 0. 手动图标覆盖层
+    // 0. 手动图标覆盖层；顺手预热「默认地球图」签名，首屏就不用等探测
     manualIconMap = loadManualIconMap();
+    if (getSettings().iconMode !== 'letter') getDefaultFaviconSignature();
 
     // 1. 从 localStorage 加载已有的图标映射
     const savedMap = loadIconMap();
@@ -335,9 +338,79 @@ function buildLetterIconHtml(name) {
         escapeHtml(getLetterOf(name)) + '</span>';
 }
 
-function buildFaviconImgHtml(url, fallbackClass) {
+function buildFaviconImgHtml(url, fallbackClass, pageUrl) {
     return '<img class="url-icon icon-favicon" src="' + escapeHtml(url) + '" alt=""' +
-        ' data-fallback-cls="' + escapeHtml(fallbackClass) + '" referrerpolicy="no-referrer">';
+        ' data-fallback-cls="' + escapeHtml(fallbackClass) + '"' +
+        ' data-favicon-host="' + escapeHtml(getHostOfUrl(pageUrl || '')) + '"' +
+        ' referrerpolicy="no-referrer">';
+}
+
+// Chrome 的 _favicon 对没有缓存图标的站点会返回同一张默认地球图，
+// 这样所有「没取到真图标」的卡片会长得一模一样。这里用像素签名把这批认出来，
+// 换回按名称分配的独立内置图标。
+const FAVICON_SIG_CACHE = new Map(); // hostname -> 'real'
+// 默认地球图往往意味着「Chrome 还没把这个站点的图标抓下来」，
+// 所以换内置图标后再给一次后台复查机会，真图到了就换回来。
+const FAVICON_RETRY_DELAYS = [1500, 4000];
+const FAVICON_RETRY_HOSTS = new Set();
+let faviconRetryBudget = 50;
+const FAVICON_SEEN_SIGS = new Map(); // 签名 -> { host, img }，探测失败时用「不同站点同一张图」兜底
+let faviconDefaultSigPromise = null;
+
+function getHostOfUrl(url) {
+    try {
+        return new URL(url).hostname;
+    } catch (e) {
+        return '';
+    }
+}
+
+// 8×8 缩略图的原始像素串，用来判断两张图标是不是同一张
+function computeImageSignature(img) {
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 8;
+        canvas.height = 8;
+        const ctx = canvas.getContext && canvas.getContext('2d');
+        if (!ctx) return null; // jsdom 等无 canvas 环境：不判断，保持现状
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const data = ctx.getImageData(0, 0, 8, 8).data;
+        let sig = '';
+        for (let i = 0; i < data.length; i++) sig += String.fromCharCode(data[i]);
+        return sig;
+    } catch (e) {
+        return null; // canvas 被污染等情况：不判断
+    }
+}
+
+// 全透明 / 全白空白图
+function isBlankSignature(sig) {
+    if (!sig) return false;
+    for (let i = 0; i < sig.length; i++) {
+        if (sig.charCodeAt(i) !== 0) return false;
+    }
+    return true;
+}
+
+function getDefaultFaviconSignature() {
+    if (!faviconDefaultSigPromise) {
+        faviconDefaultSigPromise = new Promise(function(resolve) {
+            const probeUrl = getFaviconUrl(FAVICON_PROBE_PAGE);
+            if (!probeUrl) {
+                resolve(null);
+                return;
+            }
+            const probe = new Image();
+            probe.onload = function() {
+                resolve(computeImageSignature(probe) || null);
+            };
+            probe.onerror = function() {
+                resolve(null);
+            };
+            probe.src = probeUrl;
+        });
+    }
+    return faviconDefaultSigPromise;
 }
 
 // 优先级：手动指定 > 该档默认（自动=站点图标→内置图标 / 手选=内置图标 / 字母块=首字母）
@@ -351,7 +424,7 @@ function buildCardIconHtml(item, iconMode) {
             const manualFavicon = getFaviconUrl(item.url);
             if (manualFavicon) {
                 const fallback = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
-                return buildFaviconImgHtml(manualFavicon, isFolder(item) ? 'fas fa-folder' : fallback);
+                return buildFaviconImgHtml(manualFavicon, isFolder(item) ? 'fas fa-folder' : fallback, item.url);
             }
         }
     }
@@ -367,25 +440,125 @@ function buildCardIconHtml(item, iconMode) {
 
     // auto：站点图标优先，取不到时由 onerror 回退到内置图标
     const faviconUrl = getFaviconUrl(item.url);
-    if (faviconUrl) return buildFaviconImgHtml(faviconUrl, iconClass);
+    if (faviconUrl) return buildFaviconImgHtml(faviconUrl, iconClass, item.url);
     return '<i class="' + iconClass + ' url-icon"></i>';
 }
 
-// 图标加载失败 / 返回空白图时回退到内置图标，避免出现破图
+// 图标校验：加载失败、空白图、或只是 Chrome 的默认地球图时，换成按名称分配的独立内置图标。
+// 「默认地球图」是 Chrome 对没有图标缓存的站点统一返回的那张图，
+// 不识别的话所有取不到真图标的卡片会长得一模一样。
+
 function bindFaviconFallbacks(container) {
     if (!container) return;
-    container.querySelectorAll('img.icon-favicon').forEach(function(img) {
-        const swap = function() {
-            if (!img.parentNode) return;
-            const fallback = document.createElement('i');
-            fallback.className = (img.dataset.fallbackCls || 'fas fa-link') + ' url-icon';
-            img.parentNode.replaceChild(fallback, img);
-        };
-        img.addEventListener('error', swap);
-        img.addEventListener('load', function() {
-            if (img.naturalWidth <= 1 || img.naturalHeight <= 1) swap();
+    const imgs = Array.prototype.slice.call(container.querySelectorAll('img.icon-favicon'));
+    if (!imgs.length) return;
+
+    const revealAll = function() {
+        imgs.forEach(function(img) {
+            if (img.parentNode) img.classList.add('icon-favicon-ready');
         });
+    };
+
+    const swapToFallback = function(img) {
+        if (!img.parentNode) return null;
+        const fallback = document.createElement('i');
+        fallback.className = (img.dataset.fallbackCls || 'fas fa-link') + ' url-icon';
+        const src = img.getAttribute('src');
+        const host = img.dataset.faviconHost || '';
+        img.parentNode.replaceChild(fallback, img);
+        if (src && host) scheduleFaviconRetry(fallback, src, img.dataset.fallbackCls || 'fas fa-link', host, 0);
+        return fallback;
+    };
+
+    imgs.forEach(function(img) {
+        img.addEventListener('error', function() { swapToFallback(img); });
+
+        const validate = function() {
+            if (!img.isConnected) return;
+            if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
+                swapToFallback(img);
+                return;
+            }
+            const host = img.dataset.faviconHost || '';
+            if (host && FAVICON_SIG_CACHE.get(host) === 'real') {
+                img.classList.add('icon-favicon-ready');
+                return;
+            }
+            getDefaultFaviconSignature().then(function(defaultSig) {
+                if (!img.isConnected) return;
+                const mine = computeImageSignature(img);
+                if (!mine) { // canvas 不可用：不判断
+                    img.classList.add('icon-favicon-ready');
+                    return;
+                }
+                if (isBlankSignature(mine)) {
+                    swapToFallback(img);
+                    return;
+                }
+                if (defaultSig && mine === defaultSig) {
+                    swapToFallback(img);
+                    return;
+                }
+                if (!defaultSig) {
+                    // 探测图拿不到时的兜底：两个不同站点像素完全一致 ⇒ 这就是默认图
+                    const prev = FAVICON_SEEN_SIGS.get(mine);
+                    if (prev && prev.host !== host) {
+                        if (prev.img && prev.img.isConnected) swapToFallback(prev.img);
+                        swapToFallback(img);
+                        return;
+                    }
+                    FAVICON_SEEN_SIGS.set(mine, { host: host, img: img });
+                }
+                if (host) FAVICON_SIG_CACHE.set(host, 'real');
+                img.classList.add('icon-favicon-ready');
+            }).catch(function() {
+                if (img.parentNode) img.classList.add('icon-favicon-ready');
+            });
+        };
+
+        if (img.complete) validate();
+        else img.addEventListener('load', validate);
     });
+
+    // 保险：探测或 canvas 不可用时不能让图标一直隐形
+    setTimeout(revealAll, 1000);
+}
+
+// 后台复查：内置图标先顶着，真图标抓到了再换回来（每个域名最多一条链，总量封顶）
+function scheduleFaviconRetry(placeholder, faviconSrc, fallbackClass, host, attempt) {
+    if (attempt >= FAVICON_RETRY_DELAYS.length) return;
+    if (attempt === 0) {
+        if (!host || FAVICON_RETRY_HOSTS.has(host) || faviconRetryBudget <= 0) return;
+        FAVICON_RETRY_HOSTS.add(host);
+        faviconRetryBudget--;
+    }
+    setTimeout(function() {
+        if (!placeholder.parentNode) return; // 卡片已重渲染或删除
+        const probe = new Image();
+        probe.onload = function() {
+            getDefaultFaviconSignature().then(function(defaultSig) {
+                if (!placeholder.parentNode) return;
+                const sig = defaultSig ? computeImageSignature(probe) : null;
+                if (sig && defaultSig && sig !== defaultSig && !isBlankSignature(sig)) {
+                    const real = document.createElement('img');
+                    real.className = 'url-icon icon-favicon icon-favicon-ready';
+                    real.src = faviconSrc;
+                    real.alt = '';
+                    real.setAttribute('data-fallback-cls', fallbackClass);
+                    real.setAttribute('data-favicon-host', host);
+                    real.setAttribute('referrerpolicy', 'no-referrer');
+                    if (host) FAVICON_SIG_CACHE.set(host, 'real');
+                    placeholder.parentNode.replaceChild(real, placeholder);
+                } else {
+                    scheduleFaviconRetry(placeholder, faviconSrc, fallbackClass, host, attempt + 1);
+                }
+            });
+        };
+        probe.onerror = function() {
+            scheduleFaviconRetry(placeholder, faviconSrc, fallbackClass, host, attempt + 1);
+        };
+        probe.src = faviconSrc;
+    }, FAVICON_RETRY_DELAYS[attempt]);
 }
 
 function syncIconMapWithItems(items) {

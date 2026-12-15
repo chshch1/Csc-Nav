@@ -38,12 +38,55 @@ function boot(options) {
             onChanged: { addListener: function() {} }
         }
     };
+    if (options.fakeCanvas) installFakeCanvas(window);
     ['js/sortable.min.js', 'js/lang.js', 'js/main.js'].forEach(function(f) {
         let code = fs.readFileSync(path.join(DIR, f), 'utf8');
         if (f.endsWith('lang.js')) code = code.replace('const LANG_DATA', 'window.LANG_DATA');
         window.eval(code);
     });
     return window;
+}
+
+// jsdom 没有 canvas，也没有图片解码：这里用桩模拟「像素签名」与「图片加载完成」，
+// 让默认地球图的识别逻辑可以被断言。
+function installFakeCanvas(window) {
+    // 探测图与「没缓存图标的站点」共用同一张默认地球图；其余站点给不同签名
+    window.__GLOBE_HOSTS = ['probe.invalid', 'noicon'];
+    window.HTMLCanvasElement.prototype.getContext = function() {
+        const canvas = this;
+        return {
+            drawImage: function(img) { canvas.__drawn = img; },
+            getImageData: function() {
+                const src = (canvas.__drawn && canvas.__drawn.src) || '';
+                const isGlobe = window.__GLOBE_HOSTS.some((h) => src.indexOf(h) > -1);
+                const isBlank = src.indexOf('blank') > -1;
+                const data = new Uint8ClampedArray(8 * 8 * 4);
+                if (!isBlank) {
+                    data[0] = isGlobe ? 91 : 7;
+                    data[1] = isGlobe ? 96 : 8;
+                    data[2] = isGlobe ? 102 : 9;
+                    data[3] = isGlobe ? 45 : 255;
+                }
+                return { data: data };
+            }
+        };
+    };
+    const RealImage = window.Image;
+    window.Image = function() {
+        const im = new RealImage();
+        // 探测图立即"加载完成"
+        Object.defineProperty(im, 'naturalWidth', { value: 32, configurable: true });
+        Object.defineProperty(im, 'naturalHeight', { value: 32, configurable: true });
+        setTimeout(function() { if (im.onload) im.onload(); }, 0);
+        return im;
+    };
+}
+
+// 手动触发卡片图标的 load（jsdom 不会真的加载图片）
+function fireLoad(window, img) {
+    Object.defineProperty(img, 'naturalWidth', { value: 32, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 32, configurable: true });
+    img.dispatchEvent(new window.Event('load'));
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,6 +274,56 @@ function cardById(window, id) {
         check('切换后立即重渲染为字母块', !!cardById(window, 'b1').querySelector('.icon-letter'));
         check('切换后按钮高亮跟随', letterBtn().classList.contains('active'));
         check('其他档位按钮不高亮', !autoBtn().classList.contains('active'));
+        window.close();
+    }
+
+    // ---------- 10b. Chrome 默认地球图必须换成各自的内置图标 ----------
+    {
+        const window = boot({ seed: SEED, fakeCanvas: true });
+        await wait(400);
+        const doc = window.document;
+        // 让 b1/b2 都「加载完成」且都是默认地球图（域名里带 noicon 走桩）
+        doc.getElementById('urlList').querySelectorAll('img.icon-favicon').forEach((img) => {
+            img.setAttribute('src', img.getAttribute('src').replace(/pageUrl=[^&]*/, 'pageUrl=https%3A%2F%2Fnoicon.example'));
+            fireLoad(window, img);
+        });
+        await wait(600);
+        const cards = Array.from(doc.querySelectorAll('#urlList .url-card')).filter((c) => c.dataset.id !== 'f1');
+        const kinds = cards.map((c) => (c.querySelector('i.url-icon') ? 'fa' : 'img'));
+        check('默认地球图被换成内置图标', kinds.every((k) => k === 'fa'), kinds.join(','));
+        const classes = cards.map((c) => c.querySelector('i.url-icon').className.split(' ')[1]);
+        check('换掉后的图标彼此不同（不再是一个样）', new Set(classes).size === classes.length, classes.join(','));
+        check('不再残留 <img> 图标', doc.querySelectorAll('#urlList img.icon-favicon').length === 0);
+        window.close();
+    }
+
+    // ---------- 10c. 真图标必须保留并显形 ----------
+    {
+        const window = boot({ seed: SEED, fakeCanvas: true });
+        await wait(400);
+        const doc = window.document;
+        doc.getElementById('urlList').querySelectorAll('img.icon-favicon').forEach((img) => {
+            img.setAttribute('src', img.getAttribute('src').replace(/pageUrl=[^&]*/, 'pageUrl=https%3A%2F%2Fwww.baidu.com'));
+            fireLoad(window, img);
+        });
+        await wait(600);
+        const img = doc.querySelector('#urlList .url-card[data-id="b1"] img.icon-favicon');
+        check('真图标保留为 <img>', !!img);
+        check('真图标被标记为可显示（不会被隐形）', !!(img && img.classList.contains('icon-favicon-ready')));
+        window.close();
+    }
+
+    // ---------- 10d. 全透明空白图也回退 ----------
+    {
+        const window = boot({ seed: SEED, fakeCanvas: true });
+        await wait(400);
+        const doc = window.document;
+        const img = doc.querySelector('#urlList .url-card[data-id="b2"] img.icon-favicon');
+        img.setAttribute('src', img.getAttribute('src').replace(/pageUrl=[^&]*/, 'pageUrl=https%3A%2F%2Fblank.example'));
+        fireLoad(window, img);
+        await wait(600);
+        const card = doc.querySelector('#urlList .url-card[data-id="b2"]');
+        check('空白图回退内置图标', !card.querySelector('img.icon-favicon') && !!card.querySelector('i.url-icon'));
         window.close();
     }
 

@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-101%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-107%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -57,11 +57,12 @@
 
 三档随时切换，设置面板里一键生效，右键单张卡片可单独指定：
 
-- **自动（默认）**：读取 Chrome 本机图标缓存里的真实站点图标；取不到或加载失败时，回退到按名称哈希分配的内置 FontAwesome 图标。
+- **自动（默认）**：读取 Chrome 本机图标缓存里的真实站点图标；取不到、加载失败、或是 Chrome 统一返回的那张灰色默认地球图时，回退到按名称哈希分配的内置 FontAwesome 图标，不会让一排卡片长得一模一样。
 - **手选**：只用手动指定的图标 + 内置图标池，不请求站点图标，风格统一。
 - **字母块**：一律显示首字母方块（中文取首字、英文取大写），色相由名称哈希决定，同一站点颜色恒定。
 - **手动覆盖层**：右键卡片 →「选择图标」，可从 104 个内置图标里挑一个，或改用该站点自己的图标，也可「恢复自动」。手动指定的图标在三档里都优先。
 - 文件夹图标固定为黄色文件夹，不受档位影响。
+- 站点图标先隐形、确认不是默认地球图后再显示，避免一批灰地球闪一下；换掉之后还会后台复查一次，真图标抓到了自动换回来。
 
 > 手动指定单独存于 `manual_icon_map`，与历史自动分配的 `icon_map` 分开，避免把旧图标误判成「手动指定」而导致站点图标永远出不来。
 
@@ -169,7 +170,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 101 项断言，纯 jsdom，无需浏览器
+npm test         # 107 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -180,7 +181,7 @@ npm test         # 101 项断言，纯 jsdom，无需浏览器
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
-| `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、手动覆盖层读写、`icon_map` 不被误判 |
+| `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判 |
 
 ### 发版
 
@@ -214,6 +215,16 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.2.1（2026-12-15）
+
+修掉 v0.2.0 里最刺眼的那个后遗症：**所有没取到真图标的卡片长得一模一样**。
+
+- **默认地球图识别**：Chrome 的 `_favicon` 对没有图标缓存的站点会统一返回同一张灰色地球图。现在用 8×8 像素签名跟一张「假域名探测图」比对，认出是默认图就换回按名称分配的独立内置图标；实测 10 张全新卡片换来 10 个不同图标
+- **不再闪**：站点图标先隐形，确认是真图后再显形，不会出现「一排灰地球闪一下再变」
+- **空白图 / 破图**：全透明空白图同样回退内置图标
+- **后台复查**：换掉之后给每个域名留一条复查链（1.5s / 4s 各一次，总量封顶 50 条），Chrome 稍后把真图标抓下来了就自动换回来
+- **测试**：新增默认地球图识别、真图标保留、空白图回退等 6 项断言，测试总数 101 → 107
 
 ### v0.2.0（2026-12-15）
 

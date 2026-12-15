@@ -350,7 +350,8 @@ body {
     transition: transform 0.2s ease;
 }
 .url-card:hover .url-icon { transform: scale(1.05); }
-/* 站点图标（chrome://favicon 图标缓存） */
+/* 站点图标（chrome://favicon 图标缓存）
+   先隐形：确认不是 Chrome 的默认地球图后再显形，避免一批「同一个灰色地球」闪一下 */
 .icon-favicon {
     width: 1.5rem;
     height: 1.5rem;
@@ -359,6 +360,11 @@ body {
     border-radius: 4px;
     object-fit: contain;
     background: rgba(255, 255, 255, 0.92);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+.icon-favicon.icon-favicon-ready {
+    opacity: 1;
 }
 /* 字母块（无站点图标时的极简模式） */
 .icon-letter {
