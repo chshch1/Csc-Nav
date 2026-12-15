@@ -120,4 +120,18 @@ check('图标选择器加宽到可排 13 列',
 const pickerActions = (css.match(/\.icon-picker-actions \.settings-action-btn \{[^}]*\}/) || [''])[0];
 check('图标选择器两个按钮居中', /justify-content:\s*center/.test(pickerActions), pickerActions.replace(/\s+/g, ' '));
 
+// ---------- 6. 本轮回修：设置面板滚动、popup 单一语言包、最低 Chrome 版本 ----------
+const settingsBody = (css.match(/#settingsModal \.modal-body \{[^}]*\}/) || [''])[0];
+check('设置面板内容区自己滚（标题不跟着滚走）', /overflow-y:\s*auto/.test(settingsBody), settingsBody.replace(/\s+/g, ' '));
+const modalBody = (css.match(/\.modal-body \{[^}]*\}/) || [''])[0];
+check('.modal-body 可收缩（min-height: 0）', /min-height:\s*0/.test(modalBody), modalBody.replace(/\s+/g, ' '));
+
+check('popup 不再自带一套文案词典', !/const TEXT\s*=/.test(popupJs));
+const popupHtml = read('popup.html');
+check('popup.html 先加载 lang.js 再加载 popup.js',
+    popupHtml.indexOf('js/lang.js') > -1 && popupHtml.indexOf('js/lang.js') < popupHtml.indexOf('js/popup.js'));
+
+check('manifest 声明最低 Chrome 版本 104（favicon 权限）',
+    parseInt(manifest.minimum_chrome_version, 10) >= 104, String(manifest.minimum_chrome_version));
+
 suite.exit();

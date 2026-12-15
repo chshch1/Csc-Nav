@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-267%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-291%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，用 `chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。镜像范围是 `bookList` / `nav_settings` / 背景设置 / `icon_map` / `manual_icon_map` 五项；**WebDAV 账号与应用密码、搜索历史、自动备份日期只在 `localStorage`，不进镜像**（凭据不外扩，代价是清缓存后需要重填一次）。
-- **可回归**：267 项断言（22 项静态检查 + 245 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
+- **可回归**：291 项断言（27 项静态检查 + 264 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）重写而成，本仓库自 v0.1.0 起独立起版。
 
@@ -48,7 +48,7 @@
 ### 卡片与目录
 
 - **双类型卡片**：书签卡显示名称 + 域名，文件夹卡显示子项数量；图标见下节「卡片图标」，卡片删除时图标回收进池。
-- **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；删除两步确认，删除文件夹级联删除其下全部内容。
+- **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；网址只填 `baidu.com`、`192.168.1.10:5000` 这类裸地址会自动补成 `https://`，`javascript:` / `data:` 一律拒绝；删除两步确认，删除文件夹级联删除其下全部内容。
 - **文件夹导航**：点卡片进入、`Backspace` 返回上级、顶部按钮自动变「主页」；单层目录，不做无限嵌套。
 - **拖拽排序**：拖动调整位置与跨目录顺序；拖到文件夹卡片上停留 0.8 秒弹确认后移入。
 - **打开方式**：左键 = 新前台标签；`Ctrl`/`⌘` + 左键、中键 = 后台标签；`Shift` + 左键 = 新窗口。
@@ -70,6 +70,7 @@
 - **同站点只留一张站点图标**：Chrome 的图标缓存按 origin（协议 + 主机 + 端口）存，同一 origin 的卡片拿到的必然是同一张图，一排十来张卡会长得一模一样（同一个 NAS 下的多个应用最典型）。现在同一 origin 只有排在最前的那张用站点图标，其余改用各自的内置图标；端口不同视为不同应用，各自的图标保留。手动指定「使用站点图标」的卡片不参与去重。
 - 文件夹图标固定为黄色文件夹，不受档位影响。
 - 站点图标先隐形、确认不是默认地球图后再显示，避免一批灰地球闪一下；换掉之后还会后台复查一次，真图标抓到了自动换回来。
+- **大批量卡片的加载顺序**：卡片超过 200 张时，首屏之外的站点图标延迟到滚动接近时再请求（`IntersectionObserver`，提前 300px 触发）；超过 300 张时卡片本身也分帧插入，不做一次性 DOM 全量创建。800 条书签实测（1440×900）：首张卡片出现从约 4.4 秒降到 1.0 秒，首次加载发出的站点图标请求从 801 次降到 65 次（滚到底逐步补到 129 次）。
 
 > 手动指定单独存于 `manual_icon_map`，与自动分配的 `icon_map` 分开，避免把旧图标误判成「手动指定」导致站点图标永远出不来。
 
@@ -79,6 +80,7 @@
 - **命中排序**：完全同名 → 名称前缀 → 拼音首字母前缀 → 名称包含 → 拼音首字母包含 → 域名 / URL 包含，逐级兜底，前缀命中永远排最前。
 - **拼音首字母**：中文名可只输首字母，`hxgy` 就能搜到「化学工业」。用 AOSP HanziToPinyin 的 411 个拼音边界表 + `Intl.Collator('zh-CN')` 二分查找实现，`js/pinyin.js` 只有 3KB，不联网、不打包大字典。
 - **搜索引擎兜底**：下拉最后一行固定为「用百度搜索『关键词』」，本地没命中也能一键往外搜。
+- **搜索结果是一层「视图」**：搜索态下换图标、删卡、拖拽、改设置都只在命中结果里重绘，不会悄悄退回全量；`Esc` 或清空输入框退出搜索，「当前」统计始终跟随当前显示数量。
 - **引擎切换**：百度 / 谷歌 / 必应 / 微信 / 头条 / 360 六个网页搜索。
 
 ### 外观与主题
@@ -86,7 +88,7 @@
 - **可调项**：每行列数（8–16，按容器实际宽度换算，任意分辨率都生效）、卡片字号（1.0–2.0rem）、卡片透明度（30–90%）、奇偶行配色、行距（15–25px）、列距（10–15px）。
 - **主题两档**：深色（默认）/ 亮色。亮色档有独立的浅色交替底色（`lightOddColor` / `lightEvenColor`），切主题不会把深色那套自选色冲掉。
 - **背景图**：jpg / png / gif / webp，上限 2MB，可一键恢复默认星空。
-- **中英双语**：zh / en 各 226 条文案，跟随浏览器语言；`index.html?lang=en` 可显式指定。
+- **中英双语**：zh / en 各 230 条文案，跟随浏览器语言；`index.html?lang=en` 可显式指定。
 
 ### 多选与撤销
 
@@ -226,14 +228,14 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 ```bash
 npm ci           # 严格按 package-lock.json 装依赖（只有 jsdom 与 eslint，不是运行时依赖）
 npm run lint     # ESLint：未定义变量、重复声明、不可达代码、写了没用的变量
-npm test         # 267 项断言，无需浏览器
+npm test         # 291 项断言，无需浏览器
 npm run verify   # lint + test 一起跑
 ```
 
 | 脚本 | 覆盖内容 |
 | :--- | :--- |
 | `tests/harness.js` | 公共脚手架：`createSuite()` 统一计数 / 失败退出 / 汇总，`mountPage()` 起 jsdom + `chrome` 桩 + 种子数据 |
-| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、页面脚本文件都存在、`sanitize.js` 先于 `main.js`、亮色档选择器覆盖、图标库不限高与按钮居中、WebDAV 行不换行、`popup.html` 无硬编码版本号 |
+| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、页面脚本文件都存在、`sanitize.js` 先于 `main.js`、亮色档选择器覆盖、图标库不限高与按钮居中、WebDAV 行不换行、`popup.html` 无硬编码版本号、设置面板内容区独立滚动、`popup` 复用同一份语言包、`manifest` 最低 Chrome 版本 |
 | `tests/p0-data.js` | `sanitizeItems` 的 URL 白名单、文件夹父子防环（互指、自指、孤儿父级）、重复 id、`schemaVersion` 载荷与 0/1/2 三代迁移 |
 | `tests/core.js` | 卡片增删改查、文件夹导航、右键菜单、拖拽、落盘 |
 | `tests/popup-mirror.js` | 工具栏弹窗统计、`chrome.storage.local` 镜像回填 |
@@ -242,6 +244,7 @@ npm run verify   # lint + test 一起跑
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
 | `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、图标库「在用」高亮与点击接管、全部恢复、同 origin 站点图标去重 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键菜单项裁剪、删除撤销、多选操作条、快捷键命令链路 |
+| `tests/r1-fixes.js` | 搜索态统计与重绘跟随关键词、ESC 退出搜索、动态弹窗 ESC 关闭、镜像逐键回填（书签在而设置/图标映射被清）、裸域名补 `https://`、异常 scheme 拒绝 |
 | `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」 |
 
 jsdom 覆盖不到的部分（真扩展上下文、`_favicon`、Sortable 拖拽、popup 统计、`storage` 镜像）用真 Chromium 跑一轮冒烟：

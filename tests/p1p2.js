@@ -275,7 +275,8 @@ function openSettings(window) {
             }
             if (method === 'GET') {
                 log.gets.push(url);
-                return { ok: true, status: 200, json: async () => ({ version: '0.4.0', timestamp: '2026-12-01T09:00:00Z', data: [{ id: 'x1', name: '旧版卡片', type: 'bookmark', url: 'https://old.example.com' }] }) };
+                // 远端文件名可控、内容也不可信：version 里塞标签，验证恢复确认框只当文本
+                return { ok: true, status: 200, json: async () => ({ version: '<img src=x onerror="window.__xssVer=1">0.4.0', timestamp: '2026-12-01T09:00:00Z', data: [{ id: 'x1', name: '旧版卡片', type: 'bookmark', url: 'https://old.example.com' }] }) };
             }
             return { ok: false, status: 500 };
         };
@@ -304,6 +305,11 @@ function openSettings(window) {
             check('下载后弹出恢复确认', doc.getElementById('confirmModal').style.display === 'flex' ||
                 /恢复|restore/i.test(doc.getElementById('confirmModal').textContent),
                 doc.getElementById('confirmModal').textContent.slice(0, 40));
+            await wait(150);
+            check('备份里的版本号按文本转义，不会插进 DOM',
+                !window.__xssVer && !doc.getElementById('confirmModal').querySelector('img') &&
+                doc.getElementById('confirmModal').textContent.indexOf('onerror') > -1,
+                'xss=' + String(window.__xssVer) + ' / 含 onerror=' + (doc.getElementById('confirmModal').textContent.indexOf('onerror') > -1));
         }
         window.close();
     }

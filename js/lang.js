@@ -171,6 +171,12 @@ const LANG_DATA = {
         statsFolders: '目录',
         statsCurrent: '当前',
 
+        // ========== 工具栏弹窗（popup） ==========
+        popupStatTotal: '总卡片',
+        popupStatFolders: '文件夹',
+        popupOpenNav: '打开导航主页',
+        popupHint: '数据只保存在本机浏览器，可在设置中用坚果云 WebDAV 备份与恢复。',
+
         // 操作反馈消息
         msgEnterName: '⚠️ 请输入卡片名称',
         msgEnterUrl: '⚠️ 请输入网址链接',
@@ -444,6 +450,12 @@ const LANG_DATA = {
         statsBookmarks: 'Bookmarks',
         statsFolders: 'Folders',
         statsCurrent: 'Current',
+
+        // ========== Toolbar popup ==========
+        popupStatTotal: 'Total cards',
+        popupStatFolders: 'Folders',
+        popupOpenNav: 'Open Navigation',
+        popupHint: 'Data stays in this browser. Use Nutstore WebDAV in Settings to back up and restore.',
 
         // 操作反馈消息
         msgEnterName: '⚠️ Please enter card name',

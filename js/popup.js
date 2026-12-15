@@ -13,27 +13,8 @@
         return '';
     })();
 
-    const TEXT = {
-        zh: {
-            appName: '灵动导航 · 书签管家',
-            total: '总卡片',
-            bookmarks: '书签',
-            folders: '文件夹',
-            openNav: '打开导航主页',
-            openSettings: '个性化设置',
-            hint: '数据只保存在本机浏览器，可在设置中用坚果云 WebDAV 备份与恢复。'
-        },
-        en: {
-            appName: 'LingDong Navigation',
-            total: 'Total',
-            bookmarks: 'Bookmarks',
-            folders: 'Folders',
-            openNav: 'Open Navigation',
-            openSettings: 'Settings',
-            hint: 'Data stays in this browser. Use Nutstore WebDAV in Settings to back up and restore.'
-        }
-    };
-
+    // 文案走 js/lang.js 同一份语言包（popup.html 里先加载 lang.js），
+    // 以前这里自带一套词典，改一处文案要改两个文件，久了必然对不上
     function getLang() {
         try {
             const saved = localStorage.getItem(LANG_KEY);
@@ -42,19 +23,25 @@
         return (navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
     }
 
+    function t(key) {
+        if (typeof LANG_DATA === 'undefined') return key;
+        const lang = getLang();
+        const dict = LANG_DATA[lang] || {};
+        return dict[key] || (LANG_DATA.zh ? LANG_DATA.zh[key] : '') || key;
+    }
+
     function applyLang() {
         const lang = getLang();
-        const dict = TEXT[lang] || TEXT.zh;
         document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en-US';
-        document.getElementById('appName').textContent = dict.appName;
+        document.getElementById('appName').textContent = t('appNameFull');
         const versionEl = document.getElementById('appVersion');
         if (versionEl) versionEl.textContent = APP_VERSION ? 'v' + APP_VERSION : '';
-        document.getElementById('lblTotal').textContent = dict.total;
-        document.getElementById('lblBookmarks').textContent = dict.bookmarks;
-        document.getElementById('lblFolders').textContent = dict.folders;
-        document.getElementById('openNav').textContent = dict.openNav;
-        document.getElementById('openSettings').textContent = dict.openSettings;
-        document.getElementById('hint').textContent = dict.hint;
+        document.getElementById('lblTotal').textContent = t('popupStatTotal');
+        document.getElementById('lblBookmarks').textContent = t('statsBookmarks');
+        document.getElementById('lblFolders').textContent = t('popupStatFolders');
+        document.getElementById('openNav').textContent = t('popupOpenNav');
+        document.getElementById('openSettings').textContent = t('settingsTitle');
+        document.getElementById('hint').textContent = t('popupHint');
     }
 
     function renderStats(items) {

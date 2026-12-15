@@ -350,6 +350,10 @@ body {
 .url-card:hover .url-icon { transform: scale(1.05); }
 /* 站点图标（chrome://favicon 图标缓存）
    先隐形：确认不是 Chrome 的默认地球图后再显形，避免一批「同一个灰色地球」闪一下 */
+/* 延迟加载中的站点图标先别画白底方块，等真加载了再上底色 */
+.icon-favicon.icon-favicon-pending {
+    background: transparent;
+}
 .icon-favicon {
     width: 1.5rem;
     height: 1.5rem;
@@ -472,7 +476,9 @@ input, textarea {
     border-bottom: 1px solid #334155;
 }
 .modal-header h3 { font-size: 1.3rem; color: #cbd5e6; }
-.modal-body { padding: 16px 20px; flex: 1; }
+.modal-body { padding: 16px 20px; flex: 1; min-height: 0; }
+/* 设置面板内容已近 900px：让内容区自己滚，标题和底部按钮留在原地 */
+#settingsModal .modal-body { overflow-y: auto; overscroll-behavior: contain; }
 .modal-message {
     text-align: center;
     margin-bottom: 16px;

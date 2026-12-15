@@ -372,8 +372,13 @@ function getFaviconUrl(url) {
     }
 }
 
-function buildFaviconImgHtml(url, fallbackClass, pageUrl) {
-    return '<img class="url-icon icon-favicon" src="' + escapeHtml(url) + '" alt=""' +
+// deferSrc：大书签量时先不写 src，等卡片接近视口再由 IntersectionObserver 补上，
+// 避免 800 张卡一次性打 800 次 _favicon 请求（视口里其实只看得见几十张）
+function buildFaviconImgHtml(url, fallbackClass, pageUrl, deferSrc) {
+    const srcAttr = deferSrc ? ' data-src="' + escapeHtml(url) + '"' : ' src="' + escapeHtml(url) + '"';
+    return '<img class="url-icon icon-favicon' + (deferSrc ? ' icon-favicon-pending' : '') + '"' +
+        srcAttr +
+        ' alt=""' +
         ' data-fallback-cls="' + escapeHtml(fallbackClass) + '"' +
         ' data-favicon-host="' + escapeHtml(getHostOfUrl(pageUrl || '')) + '"' +
         ' referrerpolicy="no-referrer">';
@@ -459,7 +464,7 @@ function getDefaultFaviconSignature() {
 }
 
 // 优先级：手动指定 > 该档默认（自动=站点图标→内置图标 / 手选=内置图标 / 字母块=首字母）
-function buildCardIconHtml(item, iconMode, seenOrigins) {
+function buildCardIconHtml(item, iconMode, seenOrigins, deferSrc) {
     const manual = getManualIcon(item.id);
     if (manual) {
         if (manual.type === 'fa' && manual.value) {
@@ -469,7 +474,7 @@ function buildCardIconHtml(item, iconMode, seenOrigins) {
             const manualFavicon = getFaviconUrl(item.url);
             if (manualFavicon) {
                 const fallback = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
-                return buildFaviconImgHtml(manualFavicon, isFolder(item) ? 'fas fa-folder' : fallback, item.url);
+                return buildFaviconImgHtml(manualFavicon, isFolder(item) ? 'fas fa-folder' : fallback, item.url, deferSrc);
             }
         }
     }
@@ -494,7 +499,7 @@ function buildCardIconHtml(item, iconMode, seenOrigins) {
             }
             seenOrigins.add(originKey);
         }
-        return buildFaviconImgHtml(faviconUrl, iconClass, item.url);
+        return buildFaviconImgHtml(faviconUrl, iconClass, item.url, deferSrc);
     }
     return '<i class="' + iconClass + ' url-icon"></i>';
 }
@@ -503,81 +508,120 @@ function buildCardIconHtml(item, iconMode, seenOrigins) {
 // 「默认地球图」是 Chrome 对没有图标缓存的站点统一返回的那张图，
 // 不识别的话所有取不到真图标的卡片会长得一模一样。
 
-function bindFaviconFallbacks(container) {
+function swapFaviconToFallback(img) {
+    if (!img || !img.parentNode) return null;
+    const fallback = document.createElement('i');
+    fallback.className = (img.dataset.fallbackCls || 'fas fa-link') + ' url-icon';
+    const src = img.getAttribute('src') || img.dataset.src;
+    const host = img.dataset.faviconHost || '';
+    img.parentNode.replaceChild(fallback, img);
+    if (src && host) scheduleFaviconRetry(fallback, src, img.dataset.fallbackCls || 'fas fa-link', host, 0);
+    return fallback;
+}
+
+function revealFavicon(img) {
+    if (img && img.parentNode) img.classList.add('icon-favicon-ready');
+}
+
+// 单张图标的校验与回退：加载失败、空白图、或只是 Chrome 的默认地球图时，
+// 换成按名称分配的独立内置图标。
+function bindFaviconImage(img) {
+    if (!img || img.dataset.faviconBound === '1') return;
+    img.dataset.faviconBound = '1';
+
+    img.addEventListener('error', function() { swapFaviconToFallback(img); });
+
+    const validate = function() {
+        if (!img.isConnected) return;
+        if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
+            swapFaviconToFallback(img);
+            return;
+        }
+        const host = img.dataset.faviconHost || '';
+        if (host && FAVICON_SIG_CACHE.get(host) === 'real') {
+            revealFavicon(img);
+            return;
+        }
+        getDefaultFaviconSignature().then(function(defaultSig) {
+            if (!img.isConnected) return;
+            const mine = computeImageSignature(img);
+            if (!mine) { // canvas 不可用：不判断
+                revealFavicon(img);
+                return;
+            }
+            if (isBlankSignature(mine)) {
+                swapFaviconToFallback(img);
+                return;
+            }
+            if (defaultSig && mine === defaultSig) {
+                swapFaviconToFallback(img);
+                return;
+            }
+            if (!defaultSig) {
+                // 探测图拿不到时的兜底：两个不同站点像素完全一致 ⇒ 这就是默认图
+                const prev = FAVICON_SEEN_SIGS.get(mine);
+                if (prev && prev.host !== host) {
+                    if (prev.img && prev.img.isConnected) swapFaviconToFallback(prev.img);
+                    swapFaviconToFallback(img);
+                    return;
+                }
+                FAVICON_SEEN_SIGS.set(mine, { host: host, img: img });
+            }
+            if (host) FAVICON_SIG_CACHE.set(host, 'real');
+            revealFavicon(img);
+        }).catch(function() {
+            revealFavicon(img);
+        });
+    };
+
+    if (img.getAttribute('src') && img.complete) validate();
+    else img.addEventListener('load', validate);
+}
+
+// 延迟取图标：卡片快滚到视口时才写 src，把一次 800 张的请求洪水收成「看得见的几十张」
+function loadDeferredFavicon(img) {
+    if (!img || !img.dataset.src) return null;
+    const src = img.dataset.src;
+    delete img.dataset.src;
+    img.classList.remove('icon-favicon-pending');
+    img.setAttribute('src', src);
+    bindFaviconImage(img);
+    return img;
+}
+
+function setupFaviconLazyLoad(container, deferred) {
     if (!container) return;
     const imgs = Array.prototype.slice.call(container.querySelectorAll('img.icon-favicon'));
     if (!imgs.length) return;
 
-    const revealAll = function() {
-        imgs.forEach(function(img) {
-            if (img.parentNode) img.classList.add('icon-favicon-ready');
+    const pending = imgs.filter(function(img) { return !!img.dataset.src; });
+    const useObserver = deferred && pending.length > 0 && typeof IntersectionObserver !== 'undefined';
+
+    if (!useObserver) {
+        // 没开延迟、或环境不支持 IntersectionObserver（含 jsdom）：一次性加载，与旧行为一致
+        imgs.forEach(loadDeferredFavicon);
+        imgs.forEach(bindFaviconImage);
+        setTimeout(function() { imgs.forEach(revealFavicon); }, 1000);
+        return;
+    }
+
+    const io = new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+            if (!entry.isIntersecting) return;
+            io.unobserve(entry.target);
+            loadDeferredFavicon(entry.target);
         });
-    };
+    }, { rootMargin: '300px 0px' });
 
-    const swapToFallback = function(img) {
-        if (!img.parentNode) return null;
-        const fallback = document.createElement('i');
-        fallback.className = (img.dataset.fallbackCls || 'fas fa-link') + ' url-icon';
-        const src = img.getAttribute('src');
-        const host = img.dataset.faviconHost || '';
-        img.parentNode.replaceChild(fallback, img);
-        if (src && host) scheduleFaviconRetry(fallback, src, img.dataset.fallbackCls || 'fas fa-link', host, 0);
-        return fallback;
-    };
+    pending.forEach(function(img) { io.observe(img); });
+    imgs.forEach(function(img) { if (!img.dataset.src) bindFaviconImage(img); });
 
-    imgs.forEach(function(img) {
-        img.addEventListener('error', function() { swapToFallback(img); });
-
-        const validate = function() {
-            if (!img.isConnected) return;
-            if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
-                swapToFallback(img);
-                return;
-            }
-            const host = img.dataset.faviconHost || '';
-            if (host && FAVICON_SIG_CACHE.get(host) === 'real') {
-                img.classList.add('icon-favicon-ready');
-                return;
-            }
-            getDefaultFaviconSignature().then(function(defaultSig) {
-                if (!img.isConnected) return;
-                const mine = computeImageSignature(img);
-                if (!mine) { // canvas 不可用：不判断
-                    img.classList.add('icon-favicon-ready');
-                    return;
-                }
-                if (isBlankSignature(mine)) {
-                    swapToFallback(img);
-                    return;
-                }
-                if (defaultSig && mine === defaultSig) {
-                    swapToFallback(img);
-                    return;
-                }
-                if (!defaultSig) {
-                    // 探测图拿不到时的兜底：两个不同站点像素完全一致 ⇒ 这就是默认图
-                    const prev = FAVICON_SEEN_SIGS.get(mine);
-                    if (prev && prev.host !== host) {
-                        if (prev.img && prev.img.isConnected) swapToFallback(prev.img);
-                        swapToFallback(img);
-                        return;
-                    }
-                    FAVICON_SEEN_SIGS.set(mine, { host: host, img: img });
-                }
-                if (host) FAVICON_SIG_CACHE.set(host, 'real');
-                img.classList.add('icon-favicon-ready');
-            }).catch(function() {
-                if (img.parentNode) img.classList.add('icon-favicon-ready');
-            });
-        };
-
-        if (img.complete) validate();
-        else img.addEventListener('load', validate);
-    });
-
-    // 保险：探测或 canvas 不可用时不能让图标一直隐形
-    setTimeout(revealAll, 1000);
+    // 保险：观察器没触发（视口算错、打印等）时别让已加载的图标一直隐形
+    setTimeout(function() {
+        imgs.forEach(function(img) { if (!img.dataset.src) revealFavicon(img); });
+    }, 1500);
 }
+
 
 // 后台复查：内置图标先顶着，真图标抓到了再换回来（每个域名最多一条链，总量封顶）
 function scheduleFaviconRetry(placeholder, faviconSrc, fallbackClass, host, attempt) {
@@ -1118,7 +1162,7 @@ function updateDeleteConfirmMessage() {
             const cleanData = arr.map(item => normalizeParentId(item));
             localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanData));
             // 同步一份到扩展存储，浏览器清缓存后可自动找回
-            mirrorSet(STORAGE_KEY, cleanData);
+            mirrorSet(STORAGE_KEY, cleanData, true);
             return true;
         } catch (e) {
             console.error('保存数据失败:', e);
@@ -1688,7 +1732,10 @@ function activateModal(modal) {
 // 打开弹窗的唯一入口：显示 + 接管焦点，别再手写 display/activate 两行
 function closeModalById(id) {
     const modal = document.getElementById(id);
-    if (modal) modal.style.display = 'none';
+    if (!modal) return;
+    modal.style.display = 'none';
+    // 添加 / 修改弹窗自带表单校验，关掉时要 abort，否则监听器攒着不放
+    if (id === 'addModal' || id === 'editModal') stopFormValidation();
 }
 
 function openModalById(id) {
@@ -1711,6 +1758,34 @@ function startFormValidation(setup) {
     stopFormValidation();
     formAbortController = new AbortController();
     setup(formAbortController.signal);
+}
+
+// 动态建出来的弹窗（图标选择器、移动文件夹选择器）不在 index.html 里，
+// 走这套登记表才能和固定弹窗一样按 Esc 关闭、关闭后把焦点还回去。
+const dynamicModalStack = [];
+
+function registerDynamicModal(overlay, closeFn) {
+    const entry = { overlay: overlay, close: closeFn, prevFocus: document.activeElement };
+    dynamicModalStack.push(entry);
+    return entry;
+}
+
+function unregisterDynamicModal(entry) {
+    const index = dynamicModalStack.indexOf(entry);
+    if (index >= 0) dynamicModalStack.splice(index, 1);
+    if (modalTriggerElement === entry.prevFocus) modalTriggerElement = null;
+    const back = entry.prevFocus;
+    if (back && back.isConnected && typeof back.focus === 'function') {
+        try { back.focus(); } catch (e) {}
+    }
+}
+
+// Esc 优先关最上层的动态弹窗；没有就交给固定弹窗那套逻辑
+function closeTopDynamicModal() {
+    const entry = dynamicModalStack[dynamicModalStack.length - 1];
+    if (!entry) return false;
+    entry.close();
+    return true;
 }
 
 // 弹窗关掉后把焦点还给触发它的按钮，键盘/读屏用户不会丢失位置
@@ -1764,13 +1839,11 @@ function bindModalFocusTrap() {
         if (textEl) textEl.innerHTML = text || '';
         confirmCallback = onOk || null;
         confirmCancelCallback = onCancel || null;
-        confirmModal.style.display = 'flex';
-        activateModal(confirmModal);
+        openModalById('confirmModal');
     }
 
     function hideConfirm() {
-        const confirmModal = document.getElementById('confirmModal');
-        if (confirmModal) confirmModal.style.display = 'none';
+        closeModalById('confirmModal');
         confirmCallback = null;
         confirmCancelCallback = null;
     }
@@ -2391,7 +2464,7 @@ function clearStatsCloseTimer() {
                                 mergedIds.add(String(item.id));
                             }
                         }
-                        saveList(mergedItems);
+                        if (!saveList(mergedItems)) showMessage(t('msgSaveFailed'), true);
                     }
                 } catch (e) { console.error('排序错误:', e); }
                 isSorting = false;
@@ -2534,7 +2607,12 @@ function clearStatsCloseTimer() {
         const cancelBtn = content.querySelector('#folderPickerCancel');
         const confirmBtn = content.querySelector('#folderPickerConfirm');
         const select = content.querySelector('#folderSelect');
-        const close = () => { overlay.remove(); };
+        let modalEntry = null;
+        const close = () => {
+            overlay.remove();
+            unregisterDynamicModal(modalEntry);
+        };
+        modalEntry = registerDynamicModal(overlay, close);
         cancelBtn.addEventListener('click', close);
         confirmBtn.addEventListener('click', () => {
             const selectedId = select.value;
@@ -2729,9 +2807,12 @@ function clearStatsCloseTimer() {
         overlay.appendChild(content);
         document.body.appendChild(overlay);
 
+        let modalEntry = null;
         const close = function() {
             overlay.remove();
+            unregisterDynamicModal(modalEntry);
         };
+        modalEntry = registerDynamicModal(overlay, close);
         const applyAndClose = function(entry, message) {
             if (entry) setManualIcon(item.id, entry);
             else clearManualIcon(item.id);
@@ -2796,18 +2877,49 @@ function clearStatsCloseTimer() {
     function refreshList(filterKeyword) {
         const grid = document.getElementById('urlList');
         if (!grid) return;
+        // 不传关键词就沿用当前搜索态：否则任何一次重绘（改图标、删卡、拖拽）都会
+        // 悄悄退出搜索结果，而输入框里还留着关键词
+        const keyword = filterKeyword === undefined ? currentSearchKeyword : filterKeyword;
         const allItems = getList();
         // 当前目录被删除 / 被导入替换时，自动回到根目录
         if (currentFolderId !== null) {
             const cur = allItems.find(v => String(v.id) === String(currentFolderId));
             if (!cur || !isFolder(cur)) currentFolderId = null;
         }
-        const items = getCurrentItems(allItems, filterKeyword);
+        const items = getCurrentItems(allItems, keyword);
         syncIconMapWithItems(allItems);
-        renderItems(items, allItems, filterKeyword);
+        renderItems(items, allItems, keyword);
         updateFolderButtonText();
         updateEmptyState();
         updateStats();
+    }
+
+    // 一屏之外的卡片先不急着建 DOM：书签名多时首屏能省下大几百毫秒
+    const RENDER_BATCH_SIZE = 120;
+    const RENDER_BATCH_THRESHOLD = 300;
+    const DEFER_FAVICON_THRESHOLD = 200;
+
+    function appendCardsInBatches(grid, cards, done) {
+        if (cards.length <= RENDER_BATCH_THRESHOLD) {
+            const fragment = document.createDocumentFragment();
+            cards.forEach(function(card) { fragment.appendChild(card); });
+            grid.appendChild(fragment);
+            done();
+            return;
+        }
+        const schedule = typeof window !== 'undefined' && window.requestAnimationFrame
+            ? window.requestAnimationFrame.bind(window)
+            : function(cb) { return setTimeout(cb, 16); };
+        let index = 0;
+        const flush = function() {
+            const fragment = document.createDocumentFragment();
+            const end = Math.min(index + RENDER_BATCH_SIZE, cards.length);
+            for (; index < end; index++) fragment.appendChild(cards[index]);
+            grid.appendChild(fragment);
+            if (index < cards.length) schedule(flush);
+            else done();
+        };
+        flush();
     }
 
     function renderItems(items, allItems, filterKeyword) {
@@ -2815,6 +2927,9 @@ function clearStatsCloseTimer() {
         if (!grid) return;
         const iconMode = getSettings().iconMode || 'auto';
         const seenOrigins = new Set(); // 本轮渲染里已经用过站点图标的 origin
+        // 卡多了才延迟取图标：800 张卡一次性请求 800 次 _favicon，而视口里只看得见几十张
+        const deferFavicon = items.length > DEFER_FAVICON_THRESHOLD && typeof IntersectionObserver !== 'undefined';
+        const byId = new Map(allItems.map(function(v) { return [String(v.id), v]; }));
         grid.innerHTML = '';
 
         if (items.length === 0) {
@@ -2829,7 +2944,7 @@ function clearStatsCloseTimer() {
             return;
         }
 
-        const fragment = document.createDocumentFragment();
+        const cards = [];
 
         for (let item of items) {
             const isFolderItem = isFolder(item);
@@ -2842,7 +2957,7 @@ function clearStatsCloseTimer() {
             card.setAttribute('role', 'link');
             card.setAttribute('aria-label', item.name + (isFolderItem ? '' : ' ' + (item.domain || extractDomain(item.url))));
 
-            const iconHtml = buildCardIconHtml(item, iconMode, seenOrigins);
+            const iconHtml = buildCardIconHtml(item, iconMode, seenOrigins, deferFavicon);
 
             let innerHtml = '<div class="url-card-content">' + iconHtml + '<span class="url-name">' + escapeHtml(item.name) + '</span>';
             if (isFolderItem) {
@@ -2865,7 +2980,7 @@ function clearStatsCloseTimer() {
                     card.click();
                 } else if (e.key === 'F10' && e.shiftKey) {
                     e.preventDefault();
-                    const found = allItems.find(v => String(v.id) === String(card.dataset.id));
+                    const found = byId.get(String(card.dataset.id));
                     if (!found || deleteMode || editMode) return;
                     const rect = card.getBoundingClientRect();
                     showContextMenu(getContextMenuItems(found, allItems), rect.left + 20, rect.top + 20);
@@ -2877,7 +2992,7 @@ function clearStatsCloseTimer() {
                 const id = card.dataset.id;
 
                 if (editMode) {
-                    openEditModalForItem(allItems.find(v => String(v.id) === String(id)));
+                    openEditModalForItem(byId.get(String(id)));
                     return;
                 }
 
@@ -2913,21 +3028,21 @@ function clearStatsCloseTimer() {
                 e.preventDefault();
                 e.stopPropagation();
                 if (deleteMode || editMode) return;
-                const id = card.dataset.id;
-                const found = allItems.find(v => String(v.id) === String(id));
+                const found = byId.get(String(card.dataset.id));
                 if (!found) return;
                 const menuItems = getContextMenuItems(found, allItems);
                 showContextMenu(menuItems, e.clientX, e.clientY);
             });
 
-            fragment.appendChild(card);
+            cards.push(card);
         }
 
-        grid.appendChild(fragment);
-        bindFaviconFallbacks(grid);
-        applyMaxColumnsSetting(getSettings().maxColumns);
-        applyRowColors();
-        updateBtnActiveState();
+        appendCardsInBatches(grid, cards, function() {
+            setupFaviconLazyLoad(grid, deferFavicon);
+            applyMaxColumnsSetting(getSettings().maxColumns);
+            applyRowColors();
+            updateBtnActiveState();
+        });
     }
 
     // ==================== 文件夹导航 ====================
@@ -2987,15 +3102,13 @@ function clearStatsCloseTimer() {
         if (nameInput) nameInput.value = '';
         const urlInput = document.getElementById('addUrl');
         if (urlInput) urlInput.value = '';
-        const modal = document.getElementById('addModal');
-        if (modal) modal.style.display = 'flex';
-        activateModal(modal);
+        openModalById('addModal');
         setTimeout(function() {
             const input = document.getElementById('addName');
             if (input) input.focus();
         }, 100);
 
-        stopFormValidation();
+        // startFormValidation 内部已经 stop 过一次，不必在这里再调
         const nameEl = document.getElementById('addName');
         const urlEl = document.getElementById('addUrl');
         const nameErr = document.getElementById('addNameError');
@@ -3157,13 +3270,24 @@ function clearStatsCloseTimer() {
                 clearFieldValidation(urlInput, urlError);
                 return true;
             }
-            const val = urlInput.value.trim();
+            let val = urlInput.value.trim();
             if (!val) {
                 if (showEmptyError) setFieldError(urlInput, urlError, t(opts.urlMsgKey));
                 else clearFieldValidation(urlInput, urlError);
                 return false;
             }
             if (!/^https?:\/\//i.test(val)) {
+                // 只输入了 baidu.com / 192.168.1.10:5000 这种裸地址时自动补 https://，
+                // 免得用户为一个协议前缀返工；javascript: / data: 这类照样拒绝
+                if (/^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#].*)?$/i.test(val)) {
+                    val = 'https://' + val;
+                    urlInput.value = val;
+                } else {
+                    setFieldError(urlInput, urlError, t('msgInvalidUrl'));
+                    return false;
+                }
+            }
+            if (!/^https?:\/\/[^\s]+$/i.test(val)) {
                 setFieldError(urlInput, urlError, t('msgInvalidUrl'));
                 return false;
             }
@@ -3608,10 +3732,10 @@ function clearStatsCloseTimer() {
         let backupInfo = '';
         if (!Array.isArray(backupData)) {
             if (backupData.timestamp) {
-                backupInfo += '<br>📅 ' + t('webdavBackupTime') + ': ' + new Date(backupData.timestamp).toLocaleString();
+                backupInfo += '<br>📅 ' + escapeHtml(t('webdavBackupTime')) + ': ' + escapeHtml(new Date(backupData.timestamp).toLocaleString());
             }
             if (backupData.version) {
-                backupInfo += '<br>📦 ' + t('webdavVersion') + ': ' + backupData.version;
+                backupInfo += '<br>📦 ' + escapeHtml(t('webdavVersion')) + ': ' + escapeHtml(String(backupData.version));
             }
         }
 
@@ -3711,7 +3835,12 @@ function clearStatsCloseTimer() {
         overlay.appendChild(content);
         document.body.appendChild(overlay);
 
-        const close = function() { overlay.remove(); };
+        let modalEntry = null;
+        const close = function() {
+            overlay.remove();
+            unregisterDynamicModal(modalEntry);
+        };
+        modalEntry = registerDynamicModal(overlay, close);
         content.querySelector('#versionPickClose').addEventListener('click', close);
 
         const listEl = content.querySelector('.version-list');
@@ -3878,7 +4007,7 @@ function clearStatsCloseTimer() {
             backdropDownTarget = null;
             if (isBackdropClick(e, settingsModal, down)) settingsModal.style.display = 'none';
             if (isBackdropClick(e, aboutModal, down)) aboutModal.style.display = 'none';
-            if (isBackdropClick(e, addModal, down)) addModal.style.display = 'none';
+            if (isBackdropClick(e, addModal, down)) closeModalById('addModal');
             if (isBackdropClick(e, editModal, down)) deactivateEditMode();
             if (isBackdropClick(e, batchDeleteModal, down)) batchDeleteModal.style.display = 'none';
             if (isBackdropClick(e, confirmModal, down)) hideConfirm();
@@ -4219,10 +4348,13 @@ function clearStatsCloseTimer() {
                 searchDebounceTimer = null;
                 const kw = keyword.trim();
                 if (kw === '') {
+                    currentSearchKeyword = '';
                     clearLocalSearch();
                     closeSuggestions();
                     return;
                 }
+                // 边打字边搜也要记住搜索态：统计、ESC、后续重绘都靠它判断
+                currentSearchKeyword = kw;
                 refreshList(kw);
                 const allItems = getList();
                 const suggestions = getSuggestions(kw, allItems);
@@ -4411,7 +4543,8 @@ function clearStatsCloseTimer() {
                     closeSuggestions();
                     return;
                 }
-                if (addModal && addModal.style.display === 'flex') addModal.style.display = 'none';
+                if (closeTopDynamicModal()) return;
+                if (addModal && addModal.style.display === 'flex') closeModalById('addModal');
                 else if (editModal && editModal.style.display === 'flex') deactivateEditMode();
                 else if (batchDeleteModal && batchDeleteModal.style.display === 'flex') batchDeleteModal.style.display = 'none';
                 else if (confirmModal && confirmModal.style.display === 'flex') hideConfirm();
@@ -4536,16 +4669,37 @@ function startApp() {
 }
 
 // ==================== 扩展存储镜像（chrome.storage.local） ====================
-function mirrorSet(key, value) {
-    try {
-        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-            const payload = {};
-            payload[key] = value;
+// 同键镜像写入合并：拖动滑块一秒能触发几十次 chrome.storage.local.set，
+// 合到 250ms 一次即可；离开页面前再补一次，别把最后一次改动留在缓冲里。
+const pendingMirrorWrites = new Map();
+let mirrorFlushTimer = null;
+
+function flushMirrorWrites() {
+    if (mirrorFlushTimer) { clearTimeout(mirrorFlushTimer); mirrorFlushTimer = null; }
+    if (pendingMirrorWrites.size === 0) return;
+    const writes = Array.from(pendingMirrorWrites.entries());
+    pendingMirrorWrites.clear();
+    writes.forEach(function(pair) {
+        const payload = {};
+        payload[pair[0]] = pair[1];
+        try {
             chrome.storage.local.set(payload);
+        } catch (e) {
+            console.warn('写入扩展存储失败:', e);
         }
+    });
+}
+
+function mirrorSet(key, value, immediate) {
+    try {
+        if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
     } catch (e) {
-        console.warn('写入扩展存储失败:', e);
+        return;
     }
+    pendingMirrorWrites.set(key, value);
+    if (immediate) { flushMirrorWrites(); return; }
+    if (mirrorFlushTimer) return;
+    mirrorFlushTimer = setTimeout(flushMirrorWrites, 250);
 }
 
 // 另一个新标签页改了数据时，把变更同步过来，避免「后保存的静默覆盖先保存的」
@@ -4602,16 +4756,14 @@ function mirrorGetAll(callback) {
 }
 
 function restoreFromMirror(callback) {
-    if (localStorage.getItem(STORAGE_KEY)) {
-        callback();
-        return;
-    }
+    // 逐键判断：以前只要 bookList 还在就整体跳过，导致「书签还在、设置和图标映射被清空」回填不了
     mirrorGetAll(function(data) {
         try {
             [STORAGE_KEY, SETTINGS_KEY, BG_SETTINGS_KEY, ICON_MAP_KEY, MANUAL_ICON_KEY].forEach(function(key) {
-                if (data[key] !== undefined && data[key] !== null && !localStorage.getItem(key)) {
-                    localStorage.setItem(key, JSON.stringify(data[key]));
-                }
+                if (data[key] === undefined || data[key] === null) return;
+                if (localStorage.getItem(key)) return;
+                // chrome.storage 里存的是对象；早期版本可能存过序列化好的字符串，别再包一层引号
+                localStorage.setItem(key, typeof data[key] === 'string' ? data[key] : JSON.stringify(data[key]));
             });
             if (data[STORAGE_KEY]) console.info('♻️ 已从扩展存储恢复书签数据');
         } catch (e) {
