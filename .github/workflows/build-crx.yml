@@ -96,6 +96,32 @@ jobs:
           sha256sum dist/*.crx dist/*.zip > dist/SHA256SUMS.txt
           cat dist/SHA256SUMS.txt
 
+      # Release 页面上直接能看到大小、SHA-256 和扩展 ID，
+      # 就不用再往资产区里堆 SHA256SUMS.txt / extension-id.txt 两个小文件了
+      - name: 生成 Release 正文
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "灵动导航（Csc-Nav）\`${TAG}\` —— Chromium 内核新标签页扩展，本地存储 + 可选坚果云 WebDAV 备份。"
+            echo ""
+            echo "| 文件 | 大小 | SHA-256 |"
+            echo "| --- | --- | --- |"
+            for f in dist/*.crx dist/*.zip; do
+              [ -e "$f" ] || continue
+              echo "| \`$(basename "$f")\` | $(stat -c%s "$f") B | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+            done
+            echo ""
+            echo "- 扩展 ID：\`$(cat dist/extension-id.txt)\`（覆盖安装必须与已装版本一致）"
+            echo "- 安装：解压 zip → \`chrome://extensions\` → 开发者模式 → 加载已解压的扩展程序 → 选解压出的目录"
+            echo "- Chrome 137+ 已不允许双击安装 \`.crx\`；crx 仅用于企业策略下发、Chrome for Testing 或归档留存"
+            echo ""
+            echo "**Full Changelog**: https://github.com/${REPO}/commits/${TAG}"
+          } > dist/RELEASE-NOTES.md
+          cat dist/RELEASE-NOTES.md
+
       # PR 只做检查：不产出可下载的发布产物
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
@@ -109,8 +135,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/*
+          files: |
+            dist/*.crx
+            dist/*.zip
+          body_path: dist/RELEASE-NOTES.md
           draft: false
           prerelease: false
           fail_on_unmatched_files: true
-          generate_release_notes: true

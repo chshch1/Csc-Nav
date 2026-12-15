@@ -159,4 +159,16 @@ const bgRefs = (read('css/style.css') + mainJs).match(/bg\.(jpg|webp)/g) || [];
 check('默认背景统一指向 WebP', bgRefs.length > 0 && bgRefs.every((r) => r === 'bg.webp'), JSON.stringify(bgRefs));
 check('images/bg.webp 确实存在', fs.existsSync(path.join(ROOT, 'images/bg.webp')));
 
+// ---------- 8. Release 资产只放 crx + zip，校验信息写进正文 ----------
+const workflow = read('.github/workflows/build-crx.yml');
+const releaseFiles = (workflow.match(/files:\s*\|([\s\S]*?)\n\s{10}\w/) || ['', ''])[1];
+check('Release 只上传 crx 与 zip（不再堆 SHA256SUMS / extension-id 两个小文件）',
+    /dist\/\*\.crx/.test(releaseFiles) && /dist\/\*\.zip/.test(releaseFiles) && !/^\s*dist\/\*\s*$/m.test(releaseFiles),
+    releaseFiles.replace(/\s+/g, ' ').trim());
+check('Release 正文由 RELEASE-NOTES.md 提供（大小 / SHA-256 / 扩展 ID / 安装方式）',
+    /body_path:\s*dist\/RELEASE-NOTES\.md/.test(workflow) && /RELEASE-NOTES\.md/.test(workflow),
+    String((workflow.match(/body_path:.*/) || [''])[0]));
+check('不再同时使用 generate_release_notes（与 body_path 冲突）',
+    !/generate_release_notes/.test(workflow));
+
 suite.exit();
