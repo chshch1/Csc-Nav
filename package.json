@@ -1,6 +1,6 @@
 {
   "name": "csc-nav",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "private": true,
   "description": "灵动导航 · 书签管家 — Chrome MV3 新标签页导航扩展",
   "scripts": {

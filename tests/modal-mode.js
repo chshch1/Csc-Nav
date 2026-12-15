@@ -18,7 +18,7 @@ setTimeout(async()=>{
   // 场景一：创建文件夹弹窗，空白处点击（=名称输入框失焦）
   q('#ctrlAddFolderBtn').click(); await wait(200);
   check('创建文件夹模式隐藏网址字段', q('#addUrlGroup').style.display==='none', q('#addUrlGroup').style.display);
-  check('创建文件夹模式不显示模式切换复选框', q('#addFolderCheckboxGroup').style.display==='none', q('#addFolderCheckboxGroup').style.display);
+  check('添加弹窗里没有「创建文件夹」复选框（模式切换已下线）', q('#addIsFolder')===null && q('#addFolderCheckboxGroup')===null);
   check('创建文件夹标题正确', /创建文件夹|Create Folder/i.test(q('#addModal .modal-header h3').textContent), q('#addModal .modal-header h3').textContent);
   q('#addName').dispatchEvent(new window.FocusEvent('blur',{bubbles:false}));
   await wait(80);
@@ -60,21 +60,16 @@ setTimeout(async()=>{
   await wait(80);
   check('合法网址失焦后无残留提示', errState('addUrlError')==='无' && border('addUrl')==='(空)', errState('addUrlError')+' / '+border('addUrl'));
 
-  // 场景六点五：添加弹窗里切换「创建文件夹」→ 标题与网址栏同步，且不误报
+  // 场景六点五：文件夹只能从工具栏「目录」进入，添加弹窗里没有模式开关
   q('#cancelAddBtn').click(); await wait(120);
   q('#ctrlAddBtn').click(); await wait(200);
-  const chk=doc.getElementById('addIsFolder');
-  chk.checked=false;
-  chk.dispatchEvent(new window.Event('change',{bubbles:true}));
-  await wait(120);
-  check('取消勾选后网址栏出现', doc.getElementById('addUrlGroup').style.display==='block', doc.getElementById('addUrlGroup').style.display);
-  check('取消勾选后标题回到「添加卡片」', /添加卡片|Add Card/i.test(q('#addModal .modal-header h3').textContent), q('#addModal .modal-header h3').textContent);
-  check('取消勾选不立刻报「请输入网址」', errState('addUrlError')==='无', errState('addUrlError'));
-  chk.checked=true;
-  chk.dispatchEvent(new window.Event('change',{bubbles:true}));
-  await wait(120);
-  check('重新勾选后网址栏隐藏且无残留报错', doc.getElementById('addUrlGroup').style.display==='none' && errState('addUrlError')==='无', doc.getElementById('addUrlGroup').style.display+' / '+errState('addUrlError'));
-  check('重新勾选后标题为「创建文件夹」', /创建文件夹|Create Folder/i.test(q('#addModal .modal-header h3').textContent), q('#addModal .modal-header h3').textContent);
+  check('添加弹窗标题为「添加卡片」', /添加卡片|Add Card/i.test(q('#addModal .modal-header h3').textContent), q('#addModal .modal-header h3').textContent);
+  check('添加弹窗网址栏始终可见', q('#addUrlGroup').style.display==='block', q('#addUrlGroup').style.display);
+  q('#cancelAddBtn').click(); await wait(120);
+  q('#ctrlAddFolderBtn').click(); await wait(200);
+  check('目录入口仍是文件夹模式（网址栏收起）', q('#addUrlGroup').style.display==='none', q('#addUrlGroup').style.display);
+  check('目录入口标题为「创建文件夹」', /创建文件夹|Create Folder/i.test(q('#addModal .modal-header h3').textContent), q('#addModal .modal-header h3').textContent);
+  q('#cancelAddBtn').click(); await wait(100);
 
   // 场景七：修改弹窗预填值点空白不刷绿/红
   q('#cancelAddBtn').click(); await wait(100);

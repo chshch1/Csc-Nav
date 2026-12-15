@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-223%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-222%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：223 项断言（16 项静态检查 + 207 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：222 项断言（16 项静态检查 + 206 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -202,7 +202,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 223 项断言，无需浏览器
+npm test         # 222 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -211,7 +211,7 @@ npm test         # 223 项断言，无需浏览器
 | `tests/core.js` | 卡片增删改查、文件夹导航、右键菜单、拖拽、落盘 |
 | `tests/popup-mirror.js` | 工具栏弹窗统计、`chrome.storage.local` 镜像回填 |
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
-| `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
+| `tests/modal-mode.js` | 添加弹窗校验时机、文件夹只能从「目录」进入 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
 | `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库去重与释放归还、同 origin 站点图标去重 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
@@ -249,6 +249,14 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.10（2026-12-15）
+
+添加卡片的弹窗里不再有「创建文件夹」开关。
+
+- **改法**：删掉弹窗里的 `#addIsFolder` 复选框与 `#addFolderCheckboxGroup`，标题不再随勾选变化；新建文件夹只保留工具栏「目录」这一条入口（从那里进来时仍自动切到文件夹形态、收起网址栏）
+- **连带清理**：`applyAddModalMode(isFolder, locked)` 去掉 `locked` 参数，提交时用网址栏是否可见判断是否文件夹；删除只服务于复选框的 `resetUrlDirty()` 与 `folderNote` 中英文案
+- **测试**：`tests/modal-mode.js` 把「勾选/取消切换」的断言换成「弹窗里没有该复选框 / 添加弹窗网址栏始终可见 / 目录入口仍是文件夹形态」，总数 223 → 222 全绿
 
 ### v0.4.9（2026-12-15）
 

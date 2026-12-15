@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.9',
+        version: EXT_VERSION || '0.4.10',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -2951,15 +2951,11 @@ function clearStatsCloseTimer() {
     }
 
     // ==================== 添加/编辑操作 ====================
-    // 统一设置弹窗形态：文件夹模式只有名称、不要网址；
-    // locked=true 表示从「目录」进入，模式固定为文件夹，不显示切换复选框
-    function applyAddModalMode(isFolder, locked) {
-        const checkbox = document.getElementById('addIsFolder');
-        const checkboxGroup = document.getElementById('addFolderCheckboxGroup');
+    // 统一设置弹窗形态：文件夹模式只有名称、不要网址
+    // 文件夹只能从工具栏「目录」进入，添加卡片弹窗里不再提供模式切换
+    function applyAddModalMode(isFolder) {
         const urlGroup = document.getElementById('addUrlGroup');
         const titleEl = document.querySelector('#addModal .modal-header h3');
-        if (checkbox) checkbox.checked = !!isFolder;
-        if (checkboxGroup) checkboxGroup.style.display = locked ? 'none' : 'block';
         if (urlGroup) urlGroup.style.display = isFolder ? 'none' : 'block';
         if (titleEl) titleEl.textContent = isFolder ? t('createFolder') : t('addCard');
         const urlInput = document.getElementById('addUrl');
@@ -2971,7 +2967,7 @@ function clearStatsCloseTimer() {
         exitAllModes();
         const isValidTarget = (typeof targetFolderId === 'string' || typeof targetFolderId === 'number');
         addTargetFolderId = isValidTarget ? String(targetFolderId) : null;
-        applyAddModalMode(false, false);
+        applyAddModalMode(false);
         const nameInput = document.getElementById('addName');
         if (nameInput) nameInput.value = '';
         const urlInput = document.getElementById('addUrl');
@@ -3003,11 +2999,12 @@ function clearStatsCloseTimer() {
 
         const nameInput = document.getElementById('addName');
         const urlInput = document.getElementById('addUrl');
-        const checkbox = document.getElementById('addIsFolder');
+        const urlGroup = document.getElementById('addUrlGroup');
         if (!nameInput) return;
         let name = nameInput.value.trim();
         let url = urlInput ? urlInput.value.trim() : '';
-        const isFolderItem = checkbox ? checkbox.checked : false;
+        // 只有「目录 → 新建文件夹」这一条路径会把网址栏收起
+        const isFolderItem = !!(urlGroup && urlGroup.style.display === 'none');
 
         if (!name) { showMessage(t('msgEnterName'), true); nameInput.focus(); return; }
         const newItem = { name: name, type: isFolderItem ? 'folder' : 'bookmark' };
@@ -3035,7 +3032,6 @@ function clearStatsCloseTimer() {
         refreshList();
         if (nameInput) nameInput.value = '';
         if (urlInput) urlInput.value = '';
-        if (checkbox) checkbox.checked = false;
         exitAllModes();
         if (addFormAbortController) {
             addFormAbortController.abort();
@@ -3078,8 +3074,8 @@ function clearStatsCloseTimer() {
     function showAddFolderModal() {
         exitAllModes();
         openAddModal();
-        // 从「目录」进入：固定为文件夹模式，不显示网址栏，也不显示模式切换复选框
-        applyAddModalMode(true, true);
+        // 从「目录」进入：文件夹模式，不显示网址栏
+        applyAddModalMode(true);
         if (addFormAbortController) {
             addFormAbortController.abort();
             addFormAbortController = null;
@@ -3216,8 +3212,6 @@ function clearStatsCloseTimer() {
             validateAll: validateAll,
             validateName: validateName,
             validateUrl: validateUrl,
-            // 勾选/取消「创建文件夹」后重新计「动过」状态
-            resetUrlDirty: function() { urlDirty = false; },
             reset: function() {
                 nameDirty = false;
                 urlDirty = false;
@@ -3228,7 +3222,7 @@ function clearStatsCloseTimer() {
     }
 
     function setupAddFormValidation(signal) {
-        const checkbox = document.getElementById('addIsFolder');
+        const urlGroup = document.getElementById('addUrlGroup');
         addFormValidators = bindFormValidation({
             nameId: 'addName',
             urlId: 'addUrl',
@@ -3236,17 +3230,10 @@ function clearStatsCloseTimer() {
             urlErrorId: 'addUrlError',
             nameMsgKey: 'msgEnterName',
             urlMsgKey: 'msgEnterUrl',
-            isFolderMode: function() { return !!(checkbox && checkbox.checked); },
+            isFolderMode: function() { return !!(urlGroup && urlGroup.style.display === 'none'); },
             onSubmit: submitAdd,
             signal: signal
         });
-        if (checkbox) {
-            checkbox.addEventListener('change', function() {
-                // 勾上「创建文件夹」→ 标题跟着变、网址栏隐藏；取消 → 回到添加卡片
-                applyAddModalMode(this.checked, false);
-                if (addFormValidators) addFormValidators.resetUrlDirty();
-            }, { signal: signal });
-        }
     }
 
     function setupEditFormValidation(signal) {
