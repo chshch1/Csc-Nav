@@ -350,6 +350,30 @@ body {
     transition: transform 0.2s ease;
 }
 .url-card:hover .url-icon { transform: scale(1.05); }
+/* 站点图标（chrome://favicon 图标缓存） */
+.icon-favicon {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 1px;
+    box-sizing: border-box;
+    border-radius: 4px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.92);
+}
+/* 字母块（无站点图标时的极简模式） */
+.icon-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    border-radius: 6px;
+    background: hsl(var(--icon-hue, 210), 65%, 45%);
+}
 .url-name {
     font-size: 1.5rem;
     font-weight: 500;
@@ -1190,4 +1214,69 @@ input[type="range"]::-webkit-slider-thumb:hover {
         right: 12px;
         max-width: none;
     }
+}
+
+/* ==================== 图标选择器 ==================== */
+.icon-picker-content {
+    width: min(92vw, 640px);
+    max-width: 640px;
+}
+.icon-picker-target {
+    margin: 6px 0 0;
+    font-size: 0.95rem;
+    color: var(--card-domain-color, #cbd5e6);
+    text-align: center;
+    word-break: break-all;
+}
+.icon-picker-actions {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.icon-picker-actions .settings-action-btn {
+    flex: 1;
+}
+.icon-picker-actions .settings-action-btn[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.icon-picker-hint {
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+    color: var(--card-folder-domain-color, #94a3b8);
+}
+.icon-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 8px;
+    max-height: 46vh;
+    padding: 4px;
+    overflow-y: auto;
+}
+.icon-picker-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    font-size: 1.05rem;
+    color: var(--card-text-color, #cbd5e6);
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.icon-picker-item:hover {
+    background: rgba(59, 130, 246, 0.25);
+    border-color: #3b82f6;
+    transform: translateY(-1px);
+}
+.icon-picker-item.active {
+    background: rgba(59, 130, 246, 0.4);
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+}
+.icon-picker-item:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
 }

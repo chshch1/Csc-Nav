@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-66%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-101%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -47,11 +47,23 @@
 
 ### 卡片与目录
 
-- **双类型卡片**：书签卡显示名称 + 域名，文件夹卡显示子项数量；图标按名称哈希从 104 个 FontAwesome 图标池分配并持久化，删除时回收复用。
+- **双类型卡片**：书签卡显示名称 + 域名，文件夹卡显示子项数量；图标见下节「卡片图标」，删卡时图标回收复用。
 - **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；删除两步确认，删除文件夹级联删除其下全部内容。
 - **文件夹导航**：点卡片进入、`Backspace` 返回上级、顶部按钮自动变「主页」；单层目录，不做无限嵌套。
 - **拖拽排序**：拖动调整位置与跨目录顺序；拖到文件夹卡片上停留 0.8 秒弹确认后移入。
 - **右键菜单**：打开、复制链接、修改、删除、移入 / 移出文件夹。
+
+### 卡片图标
+
+三档随时切换，设置面板里一键生效，右键单张卡片可单独指定：
+
+- **自动（默认）**：读取 Chrome 本机图标缓存里的真实站点图标；取不到或加载失败时，回退到按名称哈希分配的内置 FontAwesome 图标。
+- **手选**：只用手动指定的图标 + 内置图标池，不请求站点图标，风格统一。
+- **字母块**：一律显示首字母方块（中文取首字、英文取大写），色相由名称哈希决定，同一站点颜色恒定。
+- **手动覆盖层**：右键卡片 →「选择图标」，可从 104 个内置图标里挑一个，或改用该站点自己的图标，也可「恢复自动」。手动指定的图标在三档里都优先。
+- 文件夹图标固定为黄色文件夹，不受档位影响。
+
+> 手动指定单独存于 `manual_icon_map`，与历史自动分配的 `icon_map` 分开，避免把旧图标误判成「手动指定」而导致站点图标永远出不来。
 
 ### 搜索与外观
 
@@ -59,7 +71,7 @@
 - **引擎切换**：点搜索按钮旁的图标可切到百度 / 谷歌 / 必应 / 微信 / 头条 / 360 网页搜索。
 - **外观可调**：每行列数（8–16，按容器实际宽度计算，任意分辨率都生效）、卡片字号、奇偶行配色、透明度、行列间距。
 - **背景图**：支持 jpg / png / gif / webp，上限 2MB，可一键恢复默认星空。
-- **中英双语**：zh / en 各 170 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
+- **中英双语**：zh / en 各 182 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
 
 ### 数据与备份
 
@@ -98,7 +110,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 ├── images/bg.jpg             默认背景图
 ├── _locales/                 扩展名称与描述（zh_CN / en）
 ├── tools/pack_crx.sh         一键打包 crx + zip
-├── tests/                    jsdom 回归 + 静态检查（6 个脚本）
+├── tests/                    jsdom 回归 + 静态检查（7 个脚本）
 └── .github/workflows/
     └── build-crx.yml         测试 / 打包 / Release
 ```
@@ -116,9 +128,9 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 入口 | `chrome_url_overrides.newtab` → `index.html`；`action.default_popup` → `popup.html` |
 | 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置） |
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
-| 图标 | Font Awesome 6.4.0 本地字体，按名称哈希分配 |
+| 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
 | 拖拽 | Sortable.js 1.15.0（MIT，本地引用） |
-| 权限 | `storage`、`https://dav.jianguoyun.com/*`（无 `tabs`、无 `<all_urls>`） |
+| 权限 | `storage`、`favicon`、`https://dav.jianguoyun.com/*`（无 `tabs`、无 `<all_urls>`、无书签权限） |
 | 签名 | `key.pem`（gitignore，CI 走 `CRX_KEY` secret），扩展 ID `bdlacgfldlahjkhfnjjgmeaokmaaabkl` |
 | CI | `build-crx.yml`：`npm test` → 打包 crx + zip → tag 触发 Release |
 
@@ -157,7 +169,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 66 项断言，纯 jsdom，无需浏览器
+npm test         # 101 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -168,6 +180,7 @@ npm test         # 66 项断言，纯 jsdom，无需浏览器
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
+| `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、手动覆盖层读写、`icon_map` 不被误判 |
 
 ### 发版
 
@@ -186,6 +199,7 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 
 - 书签、设置、语言、背景图存在扩展的 `localStorage`，并镜像一份到 `chrome.storage.local`，清缓存后可自动回填
 - WebDAV 用户名与应用密码以明文存于 `localStorage`，只用于直连 `dav.jianguoyun.com`，不经过任何第三方服务器
+- `favicon` 权限只用于读取本机 Chrome 的图标缓存（`_favicon` 接口），不联网、不上传，也不读取书签
 - 没有任何埋点、统计、远程配置或账号体系；断网也能完整使用
 
 ---
@@ -200,6 +214,15 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.2.0（2026-12-15）
+
+卡片图标可自己挑了：接入 Chrome 本机图标缓存，新增三档显示方式与手动覆盖层。
+
+- **站点图标**：新增 `favicon` 权限，用 `chrome.runtime.getURL('/_favicon/…')` 直接读本机 Chrome 图标缓存，不联网、不经第三方图标服务；取不到或加载失败（含空白图）自动回退内置图标，不留破图
+- **三档切换**：设置面板新增「卡片图标」——自动（站点图标优先）/ 手选（内置 + 手动）/ 字母块（首字母方块，色相按名称哈希恒定）；默认自动
+- **手动覆盖层**：右键卡片 →「选择图标」弹出 104 个内置图标选择器，也可「使用站点图标」或「恢复自动」；覆盖层单独存 `manual_icon_map`，不污染历史自动分配的 `icon_map`
+- **收尾**：删卡、清空导入时同步清理手动图标孤儿条目；新增 `tests/icons.js` 35 项断言，测试总数 66 → 101
 
 ### v0.1.0（2026-12-14）
 

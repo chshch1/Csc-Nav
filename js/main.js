@@ -9,6 +9,11 @@
     const SEARCH_HISTORY_KEY = 'search_history';
     const AUTO_BACKUP_KEY = 'auto_backup_last_date';
     const ICON_MAP_KEY = 'icon_map';
+    // 手动图标覆盖层：{ [卡片id]: { type: 'favicon' | 'fa', value?: 'fas fa-code' } }
+    // 单独存一个 key，而不是把 icon_map 直接当手动层：icon_map 里是历史自动分配的图标，
+    // 若混在一起，老用户的每条卡片都会被误判成「手动指定」，站点图标永远出不来。
+    const MANUAL_ICON_KEY = 'manual_icon_map';
+    const FAVICON_SIZE = 32;
     const DEFAULT_ODD_COLOR = "#1a3a4a";
     const DEFAULT_EVEN_COLOR = "#4a2a3a";
     const DEFAULT_OPACITY = 60;
@@ -28,7 +33,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.1.0',
+        version: EXT_VERSION || '0.2.0',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -130,6 +135,7 @@ function clearIconMap() {
     try {
         localStorage.removeItem(ICON_MAP_KEY);
     } catch (e) {}
+    clearAllManualIcons();
     iconMap.clear();
     usedIconSet.clear();
     availableIcons = [...ICON_POOL];
@@ -139,8 +145,57 @@ function clearIconMap() {
     }
 }
 
+// ==================== 手动图标层（覆盖在自动图标之上） ====================
+let manualIconMap = {};
+
+function loadManualIconMap() {
+    try {
+        const raw = localStorage.getItem(MANUAL_ICON_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+        console.warn('读取手动图标失败:', e);
+        return {};
+    }
+}
+
+function saveManualIconMap() {
+    try {
+        localStorage.setItem(MANUAL_ICON_KEY, JSON.stringify(manualIconMap));
+        return true;
+    } catch (e) {
+        console.warn('保存手动图标失败:', e);
+        return false;
+    }
+}
+
+function getManualIcon(id) {
+    return manualIconMap[String(id)] || null;
+}
+
+function setManualIcon(id, entry) {
+    manualIconMap[String(id)] = entry;
+    saveManualIconMap();
+}
+
+function clearManualIcon(id) {
+    const key = String(id);
+    if (!(key in manualIconMap)) return;
+    delete manualIconMap[key];
+    saveManualIconMap();
+}
+
+function clearAllManualIcons() {
+    manualIconMap = {};
+    try { localStorage.removeItem(MANUAL_ICON_KEY); } catch (e) {}
+}
+
 // ==================== 图标系统初始化 ====================
 function initIconSystem() {
+    // 0. 手动图标覆盖层
+    manualIconMap = loadManualIconMap();
+
     // 1. 从 localStorage 加载已有的图标映射
     const savedMap = loadIconMap();
     if (savedMap && savedMap.size > 0) {
@@ -243,6 +298,94 @@ function assignIcon(id, fallbackName) {
 
 function getDistinctIconForId(id, fallbackName) {
     return assignIcon(id, fallbackName);
+}
+
+// ==================== 卡片图标渲染（自动 / 手选 / 字母块） ====================
+// Chrome 自带的 _favicon 会从浏览器图标缓存里取图，不联网、不走第三方服务；
+// 需要 manifest 里的 "favicon" 权限。非扩展环境（jsdom 测试）返回空串，自动降级。
+function getFaviconUrl(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return '';
+    try {
+        if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.getURL) return '';
+        return chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=' + FAVICON_SIZE);
+    } catch (e) {
+        return '';
+    }
+}
+
+function getLetterOf(name) {
+    const str = String(name || '').trim();
+    if (!str) return '#';
+    const first = Array.from(str)[0];
+    return /[a-z0-9]/i.test(first) ? first.toUpperCase() : first;
+}
+
+function getHueOf(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) - hash) + str.charCodeAt(i);
+        hash = hash & hash;
+    }
+    return Math.abs(hash) % 360;
+}
+
+function buildLetterIconHtml(name) {
+    const hue = getHueOf(String(name || ''));
+    return '<span class="url-icon icon-letter" style="--icon-hue:' + hue + '" aria-hidden="true">' +
+        escapeHtml(getLetterOf(name)) + '</span>';
+}
+
+function buildFaviconImgHtml(url, fallbackClass) {
+    return '<img class="url-icon icon-favicon" src="' + escapeHtml(url) + '" alt=""' +
+        ' data-fallback-cls="' + escapeHtml(fallbackClass) + '" referrerpolicy="no-referrer">';
+}
+
+// 优先级：手动指定 > 该档默认（自动=站点图标→内置图标 / 手选=内置图标 / 字母块=首字母）
+function buildCardIconHtml(item, iconMode) {
+    const manual = getManualIcon(item.id);
+    if (manual) {
+        if (manual.type === 'fa' && manual.value) {
+            return '<i class="' + escapeHtml(manual.value) + ' url-icon"></i>';
+        }
+        if (manual.type === 'favicon') {
+            const manualFavicon = getFaviconUrl(item.url);
+            if (manualFavicon) {
+                const fallback = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
+                return buildFaviconImgHtml(manualFavicon, isFolder(item) ? 'fas fa-folder' : fallback);
+            }
+        }
+    }
+
+    if (isFolder(item)) {
+        return '<i class="fas fa-folder url-icon" style="color:#fbbf24;"></i>';
+    }
+
+    if (iconMode === 'letter') return buildLetterIconHtml(item.name);
+
+    const iconClass = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
+    if (iconMode === 'manual') return '<i class="' + iconClass + ' url-icon"></i>';
+
+    // auto：站点图标优先，取不到时由 onerror 回退到内置图标
+    const faviconUrl = getFaviconUrl(item.url);
+    if (faviconUrl) return buildFaviconImgHtml(faviconUrl, iconClass);
+    return '<i class="' + iconClass + ' url-icon"></i>';
+}
+
+// 图标加载失败 / 返回空白图时回退到内置图标，避免出现破图
+function bindFaviconFallbacks(container) {
+    if (!container) return;
+    container.querySelectorAll('img.icon-favicon').forEach(function(img) {
+        const swap = function() {
+            if (!img.parentNode) return;
+            const fallback = document.createElement('i');
+            fallback.className = (img.dataset.fallbackCls || 'fas fa-link') + ' url-icon';
+            img.parentNode.replaceChild(fallback, img);
+        };
+        img.addEventListener('error', swap);
+        img.addEventListener('load', function() {
+            if (img.naturalWidth <= 1 || img.naturalHeight <= 1) swap();
+        });
+    });
 }
 
 function syncIconMapWithItems(items) {
@@ -491,6 +634,15 @@ function applyLanguage() {
         }
     }
 
+    function updateIconModeButtons() {
+        const mode = getSettings().iconMode || 'auto';
+        const group = document.getElementById('iconModeGroup');
+        if (!group) return;
+        group.querySelectorAll('button[data-icon-mode]').forEach(function(btn) {
+            btn.classList.toggle('active', btn.dataset.iconMode === mode);
+        });
+    }
+
     // ==================== 设置 ====================
     function getSettings() {
         const defaultSettings = {
@@ -500,7 +652,9 @@ function applyLanguage() {
             opacity: DEFAULT_OPACITY,
             rowGap: DEFAULT_ROW_GAP,
             colGap: DEFAULT_COL_GAP,
-            fontSize: DEFAULT_FONT_SIZE
+            fontSize: DEFAULT_FONT_SIZE,
+            // 卡片图标：auto = 站点图标优先 / manual = 只用内置或手动图标 / letter = 首字母块
+            iconMode: 'auto'
         };
         const saved = localStorage.getItem(SETTINGS_KEY);
         if (saved) {
@@ -559,6 +713,7 @@ function applyLanguage() {
         applyFontSizeSetting(settings.fontSize);
         applyMaxColumnsSetting(settings.maxColumns);
         applyRowColors();
+        updateIconModeButtons();
     }
 
     function applyMaxColumnsSetting(maxCol) {
@@ -748,6 +903,10 @@ function deleteItems(ids) {
             }
             needSave = true;
         }
+    }
+    // 清理手动图标覆盖层里的孤儿条目
+    for (let id of allIds) {
+        clearManualIcon(id);
     }
     if (needSave) {
         for (let i = availableIcons.length - 1; i > 0; i--) {
@@ -1836,11 +1995,13 @@ function clearStatsCloseTimer() {
         const items = [];
         if (isFolderItem) {
             items.push({ label: t('openFolder'), action: () => navigateToFolder(item.id) });
+            items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
         } else {
             items.push({ label: t('open'), action: () => window.open(item.url, '_blank') });
             items.push({ label: t('copy'), action: () => copyUrl(item.url) });
+            items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
             if (isInFolder) {
@@ -1850,6 +2011,91 @@ function clearStatsCloseTimer() {
             }
         }
         return items;
+    }
+
+    // ==================== 图标选择器 ====================
+    function showIconPicker(itemId) {
+        const item = getList().find(v => String(v.id) === String(itemId));
+        if (!item) {
+            showMessage(t('msgCardNotExist'), true);
+            return;
+        }
+
+        const manual = getManualIcon(item.id);
+        const hasFavicon = !!getFaviconUrl(item.url);
+
+        const overlay = document.createElement('div');
+        overlay.className = 'modal icon-picker-modal';
+        overlay.style.display = 'flex';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', t('pickIconTitle'));
+
+        const content = document.createElement('div');
+        content.className = 'modal-content icon-picker-content';
+        content.innerHTML =
+            '<div class="modal-header">' +
+                '<h3>' + escapeHtml(t('pickIconTitle')) + '</h3>' +
+                '<p class="icon-picker-target">' + escapeHtml(item.name || '') + '</p>' +
+            '</div>' +
+            '<div class="modal-body">' +
+                '<div class="icon-picker-actions">' +
+                    '<button type="button" class="settings-action-btn" id="iconPickSite"' + (hasFavicon ? '' : ' disabled') + '>' + escapeHtml(t('iconUseSite')) + '</button>' +
+                    '<button type="button" class="settings-action-btn" id="iconPickReset">' + escapeHtml(t('iconResetAuto')) + '</button>' +
+                '</div>' +
+                '<div class="icon-picker-hint">' + escapeHtml(t('iconPickHint')) + '</div>' +
+                '<div class="icon-picker-grid" role="group" aria-label="' + escapeHtml(t('pickIconTitle')) + '"></div>' +
+            '</div>' +
+            '<div class="modal-buttons">' +
+                '<button type="button" class="modal-btn cancel-btn" id="iconPickClose">' + escapeHtml(t('cancel')) + '</button>' +
+            '</div>';
+
+        overlay.appendChild(content);
+        document.body.appendChild(overlay);
+
+        const close = function() {
+            overlay.remove();
+        };
+        const applyAndClose = function(entry, message) {
+            if (entry) setManualIcon(item.id, entry);
+            else clearManualIcon(item.id);
+            refreshList();
+            close();
+            showMessage(message, false);
+        };
+
+        const grid = content.querySelector('.icon-picker-grid');
+        const currentFa = (manual && manual.type === 'fa') ? manual.value : '';
+        ICON_POOL.forEach(function(cls) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'icon-picker-item';
+            btn.dataset.iconClass = cls;
+            btn.title = cls.replace(/^fas\s+fa-/, '').replace(/^fa-/, '').replace(/-/g, ' ');
+            btn.setAttribute('aria-label', btn.title);
+            if (cls === currentFa) btn.classList.add('active');
+            const i = document.createElement('i');
+            i.className = cls;
+            btn.appendChild(i);
+            btn.addEventListener('click', function() {
+                applyAndClose({ type: 'fa', value: cls }, t('msgIconUpdated'));
+            });
+            grid.appendChild(btn);
+        });
+
+        content.querySelector('#iconPickSite').addEventListener('click', function() {
+            applyAndClose({ type: 'favicon' }, t('msgIconUpdated'));
+        });
+        content.querySelector('#iconPickReset').addEventListener('click', function() {
+            applyAndClose(null, t('msgIconReset'));
+        });
+        content.querySelector('#iconPickClose').addEventListener('click', close);
+        overlay.addEventListener('click', function(e) {
+            if (isBackdropClick(e, overlay, backdropDownTarget)) close();
+        });
+
+        const firstBtn = grid.querySelector('.icon-picker-item');
+        if (firstBtn) firstBtn.focus();
     }
 
     // ==================== 渲染主函数 ====================
@@ -1873,6 +2119,7 @@ function clearStatsCloseTimer() {
     function renderItems(items, allItems, filterKeyword) {
         const grid = document.getElementById('urlList');
         if (!grid) return;
+        const iconMode = getSettings().iconMode || 'auto';
         grid.innerHTML = '';
 
         if (items.length === 0) {
@@ -1900,13 +2147,7 @@ function clearStatsCloseTimer() {
             card.setAttribute('role', 'link');
             card.setAttribute('aria-label', item.name + (isFolderItem ? '' : ' ' + (item.domain || extractDomain(item.url))));
 
-            let iconHtml;
-            if (isFolderItem) {
-                iconHtml = '<i class="fas fa-folder url-icon" style="color:#fbbf24;"></i>';
-            } else {
-                const iconClass = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
-                iconHtml = '<i class="' + iconClass + ' url-icon"></i>';
-            }
+            const iconHtml = buildCardIconHtml(item, iconMode);
 
             let innerHtml = '<div class="url-card-content">' + iconHtml + '<span class="url-name">' + escapeHtml(item.name) + '</span>';
             if (isFolderItem) {
@@ -1980,6 +2221,7 @@ function clearStatsCloseTimer() {
         }
 
         grid.appendChild(fragment);
+        bindFaviconFallbacks(grid);
         applyMaxColumnsSetting(getSettings().maxColumns);
         applyRowColors();
         updateBtnActiveState();
@@ -2831,6 +3073,19 @@ function clearStatsCloseTimer() {
                 settings.evenColor = DEFAULT_EVEN_COLOR;
                 saveSettings(settings);
                 applyRowColors();
+            });
+        }
+        const iconModeGroup = document.getElementById('iconModeGroup');
+        if (iconModeGroup) {
+            iconModeGroup.querySelectorAll('button[data-icon-mode]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const settings = getSettings();
+                    if (settings.iconMode === btn.dataset.iconMode) return;
+                    settings.iconMode = btn.dataset.iconMode;
+                    saveSettings(settings);
+                    updateIconModeButtons();
+                    refreshList();
+                });
             });
         }
         if (langZhBtn) langZhBtn.addEventListener('click', function() { setLang('zh'); });
