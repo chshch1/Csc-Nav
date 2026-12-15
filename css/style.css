@@ -1343,6 +1343,16 @@ input[type="range"]::-webkit-slider-thumb:hover {
     font-size: 0.85rem;
     color: var(--card-folder-domain-color, #94a3b8);
 }
+.icon-picker-used {
+    margin: -4px 0 10px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-radius: 8px;
+}
 .icon-picker-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
@@ -1543,6 +1553,28 @@ html[data-theme="light"] .modal-btn.cancel-btn:hover { background: rgba(15, 23, 
 html[data-theme="light"] .modal-btn.confirm-btn { color: #2563eb; }
 html[data-theme="light"] .modal-btn.confirm-btn:hover { background: rgba(37, 99, 235, 0.08); }
 html[data-theme="light"] .modal-btn.delete-confirm { color: #dc2626; }
+/* 图标选择器：亮色下格子不能再用 rgba(255,255,255,.08)，否则白底上看不见边界 */
+html[data-theme="light"] .icon-picker-item {
+    background: #f1f5fb;
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #334155;
+}
+html[data-theme="light"] .icon-picker-item:hover {
+    background: rgba(37, 99, 235, 0.12);
+    border-color: #2563eb;
+    color: #1e293b;
+}
+html[data-theme="light"] .icon-picker-item.active {
+    background: rgba(37, 99, 235, 0.18);
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+    color: #1e40af;
+}
+html[data-theme="light"] .icon-picker-used {
+    color: #b45309;
+    background: rgba(251, 191, 36, 0.16);
+    border-color: rgba(180, 83, 9, 0.25);
+}
 /* 档位按钮允许换行，窄面板下别把标签挤成一条 */
 .settings-btn-group { flex-wrap: wrap; }
 .settings-btn-group .settings-action-btn { min-width: 72px; }

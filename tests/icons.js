@@ -340,6 +340,83 @@ function cardById(window, id) {
         window.close();
     }
 
+    // ---------- 12. 图标库去重：已被别的卡片选走的图标不进库，释放后回到库里 ----------
+    {
+        const window = boot({ seed: SEED });
+        await wait(350);
+        const doc = window.document;
+        const openPicker = async (id) => {
+            cardById(window, id).dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+            await wait(120);
+            Array.from(doc.querySelector('.custom-context-menu').querySelectorAll('button'))
+                .find((b) => /选择图标|Pick icon/.test(b.textContent)).click();
+            await wait(220);
+            return doc.querySelector('.icon-picker-modal');
+        };
+        const closePicker = () => {
+            const c = doc.querySelector('#iconPickClose');
+            if (c) c.click();
+        };
+
+        let picker = await openPicker('b1');
+        const tiles = picker.querySelectorAll('.icon-picker-item');
+        check('无手动图标时图标库完整（104 个）', tiles.length === 104, String(tiles.length));
+        check('没人占用时不显示「已用图标已隐藏」提示',
+            picker.querySelector('#iconPickUsedNote').hidden !== false);
+        const pickedCls = tiles[0].dataset.iconClass;
+        tiles[0].click();
+        await wait(280);
+        check('点选后写入手动层', JSON.parse(window.localStorage.getItem('manual_icon_map') || '{}').b1.value === pickedCls);
+
+        picker = await openPicker('b2');
+        const b2Tiles = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
+        check('被 b1 选走的图标不再出现在 b2 的库里', b2Tiles.indexOf(pickedCls) === -1, pickedCls);
+        check('b2 的库少一个图标（104 → 103）', b2Tiles.length === 103, String(b2Tiles.length));
+        const note = picker.querySelector('#iconPickUsedNote');
+        check('弹出提示说明有图标被占用', note.hidden === false && /1/.test(note.textContent), note.textContent.trim().slice(0, 40));
+        check('提示里带占用图标的归属（悬停可看）', /·/.test(note.getAttribute('title') || ''), note.getAttribute('title'));
+        closePicker();
+        await wait(150);
+
+        picker = await openPicker('b1');
+        const selfTile = picker.querySelector('.icon-picker-item[data-icon-class="' + pickedCls + '"]');
+        check('自己当前用的图标仍在库里（方便看到当前选择）', !!selfTile, pickedCls);
+        check('自己那个图标带 active 高亮', !!(selfTile && selfTile.classList.contains('active')));
+        closePicker();
+        await wait(150);
+
+        // 释放：b1 恢复自动 → 图标回到库
+        picker = await openPicker('b1');
+        picker.querySelector('#iconPickReset').click();
+        await wait(300);
+        check('恢复自动后手动层被清空',
+            JSON.parse(window.localStorage.getItem('manual_icon_map') || '{}').b1 === undefined);
+        picker = await openPicker('b2');
+        const afterTiles = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
+        check('释放后图标回到库里', afterTiles.indexOf(pickedCls) > -1, pickedCls);
+        check('释放后库恢复 104 个', afterTiles.length === 104, String(afterTiles.length));
+        check('释放后提示消失', picker.querySelector('#iconPickUsedNote').hidden !== false);
+        closePicker();
+        window.close();
+    }
+
+    // ---------- 13. 卡片被删后，它占的图标也算释放 ----------
+    {
+        const window = boot({ seed: SEED, manual: JSON.stringify({ gone: { type: 'fa', value: 'fas fa-rocket' } }) });
+        await wait(350);
+        const doc = window.document;
+        cardById(window, 'b1').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+        await wait(120);
+        Array.from(doc.querySelector('.custom-context-menu').querySelectorAll('button'))
+            .find((b) => /选择图标|Pick icon/.test(b.textContent)).click();
+        await wait(220);
+        const picker = doc.querySelector('.icon-picker-modal');
+        const classes = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
+        check('已删除卡片留下的图标孤儿不算占用', classes.indexOf('fas fa-rocket') > -1 && classes.length === 104,
+            String(classes.length));
+        window.close();
+    }
+
     const passed = results.filter(Boolean).length;
     console.log('\n' + passed + '/' + results.length + ' passed');
     process.exit(passed === results.length ? 0 : 1);

@@ -89,7 +89,8 @@ const lightCritical = [
     '.engine-buttons', '.engine-btn', '.toolbar-buttons', '.tool-btn', '.search-wrapper',
     '.input-group input', '.input-group label', '.modal-content', '.settings-action-btn',
     '#folderSelect', 'input[type="range"]', '.color-item-single input[type="color"]',
-    '.stats-float-toggle', '.stats-float-content', '.modal-btn', '.modal-btn.confirm-btn'
+    '.stats-float-toggle', '.stats-float-content', '.modal-btn', '.modal-btn.confirm-btn',
+    '.icon-picker-item', '.icon-picker-used'
 ];
 const lightCss = styleCss;
 const uncovered = lightCritical.filter((sel) => {
