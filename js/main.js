@@ -35,7 +35,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.2.1',
+        version: EXT_VERSION || '0.3.0',
         updateDate: '2026/12/14',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -87,6 +87,9 @@
     let currentEditId = null;
     let sortable = null;
     let selectedItems = new Set();
+    let addTargetFolderId = null;      // 「在此新建」指定的目标文件夹（null = 当前目录）
+    let deleteUndoSnapshot = null;     // 最近一次删除的快照，供「撤销」使用
+    const UNDO_DELETE_WINDOW = 10000;  // 撤销有效期（毫秒）
     let isSorting = false;
     let pendingMoveData = null;
     let iconMap = new Map();
@@ -145,6 +148,53 @@ function clearIconMap() {
         const j = Math.floor(Math.random() * (i + 1));
         [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
     }
+}
+
+// ==================== 删除撤销 ====================
+function restoreIconMapsFromSnapshot(iconObj, manualObj) {
+    iconMap = new Map();
+    usedIconSet = new Set();
+    Object.keys(iconObj || {}).forEach(function(id) {
+        const ic = iconObj[id];
+        if (ICON_POOL.includes(ic)) {
+            iconMap.set(String(id), ic);
+            usedIconSet.add(ic);
+        }
+    });
+    availableIcons = ICON_POOL.filter(ic => !usedIconSet.has(ic));
+    for (let i = availableIcons.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availableIcons[i], availableIcons[j]] = [availableIcons[j], availableIcons[i]];
+    }
+    saveIconMap();
+    manualIconMap = (manualObj && typeof manualObj === 'object') ? manualObj : {};
+    saveManualIconMap();
+}
+
+function undoLastDelete() {
+    const snap = deleteUndoSnapshot;
+    if (!snap) {
+        showMessage(t('msgUndoExpired'), true);
+        return;
+    }
+    if (Date.now() - snap.time > UNDO_DELETE_WINDOW) {
+        deleteUndoSnapshot = null;
+        showMessage(t('msgUndoExpired'), true);
+        return;
+    }
+    if (!saveList(snap.items)) {
+        showMessage(t('msgSaveFailed'), true);
+        return;
+    }
+    restoreIconMapsFromSnapshot(snap.iconMap, snap.manual);
+    currentFolderId = snap.folderId;
+    deleteUndoSnapshot = null;
+    refreshList();
+    showMessage(t('msgUndoDone'), false);
+}
+
+function offerDeleteUndo(count) {
+    showMessageWithAction(t('msgDeleted', { count: count }), t('undo'), undoLastDelete, 6000);
 }
 
 // ==================== 手动图标层（覆盖在自动图标之上） ====================
@@ -1055,6 +1105,14 @@ function applyLanguage() {
     }
 
 function deleteItems(ids) {
+    // 删除前留一份快照，供随后的「撤销删除」使用
+    deleteUndoSnapshot = {
+        items: JSON.parse(JSON.stringify(getList())),
+        folderId: currentFolderId,
+        iconMap: Object.fromEntries(iconMap),
+        manual: JSON.parse(JSON.stringify(manualIconMap)),
+        time: Date.now()
+    };
     let list = getList();
     let allIds = new Set();
     const idSet = new Set(ids.map(id => String(id)));
@@ -1325,6 +1383,46 @@ function showMessage(msg, isError) {
     while (stack.children.length > 4) stack.removeChild(stack.firstChild);
 }
 
+// 带动作按钮的 Toast（如「撤销删除」），life 到期自动消失
+function showMessageWithAction(msg, actionLabel, onAction, life) {
+    let stack = document.getElementById('toastStack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'toastStack';
+        stack.className = 'toast-stack';
+        document.body.appendChild(stack);
+    }
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-action';
+    const text = document.createElement('span');
+    text.className = 'toast-text';
+    text.textContent = msg;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-btn';
+    btn.textContent = actionLabel;
+    toast.appendChild(text);
+    toast.appendChild(btn);
+    stack.appendChild(toast);
+    requestAnimationFrame(function() { toast.classList.add('show'); });
+
+    let done = false;
+    const dismiss = function() {
+        if (done) return;
+        done = true;
+        toast.classList.remove('show');
+        setTimeout(function() {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 220);
+    };
+    btn.addEventListener('click', function() {
+        dismiss();
+        if (typeof onAction === 'function') onAction();
+    });
+    setTimeout(dismiss, life || 6000);
+    while (stack.children.length > 4) stack.removeChild(stack.firstChild);
+}
+
 // ==================== 遮罩点击判定 ====================
 // 只有在遮罩上按下、又在遮罩上松开，才算「点了遮罩」。
 // 否则在弹窗内拖选文字 / 拖滑块时把指针划到框外松开，click 的 target 会变成遮罩，
@@ -1486,6 +1584,7 @@ function bindModalFocusTrap() {
     }
 
     function updateDeleteCount() {
+        if (typeof updateBatchBar === 'function') updateBatchBar();
         const delBtn = document.getElementById('ctrlDeleteBtn');
         if (!delBtn) return;
         if (!delBtn.style.position || delBtn.style.position === 'static') delBtn.style.position = 'relative';
@@ -1549,6 +1648,7 @@ function bindModalFocusTrap() {
 
     function confirmBatchDelete() {
         const ids = Array.from(selectedItems);
+        const count = ids.length;
         if (!deleteItems(ids)) {
             showMessage(t('msgSaveFailed'), true);
             return;
@@ -1558,6 +1658,131 @@ function bindModalFocusTrap() {
         const modal = document.getElementById('batchDeleteModal');
         if (modal) modal.style.display = 'none';
         updateDeleteCount();
+        offerDeleteUndo(count);
+    }
+
+    // ==================== 浏览器级快捷键 ====================
+    function focusSearchInput() {
+        const input = document.getElementById('searchInput');
+        if (!input) return;
+        input.focus();
+        input.select();
+    }
+
+    function handleNavCommand(command) {
+        if (command === 'open-search') {
+            focusSearchInput();
+            return;
+        }
+        if (command === 'add-bookmark') {
+            openAddModal();
+            return;
+        }
+        if (command === 'toggle-select') {
+            if (!deleteMode) {
+                exitAllModes();
+                activateDeleteMode();
+                showMessage(t('msgSelectHint'), false);
+                return;
+            }
+            if (selectedItems.size > 0) {
+                executeDelete();
+                return;
+            }
+            deactivateDeleteMode();
+        }
+    }
+
+    function bindNavCommands() {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+            chrome.runtime.onMessage.addListener(function(msg) {
+                if (!msg || msg.type !== 'csc-nav-command') return;
+                handleNavCommand(msg.command);
+            });
+        }
+        // 由后台带参数打开时，落地即执行一次
+        try {
+            const cmd = new URLSearchParams(window.location.search).get('cmd');
+            if (cmd) {
+                setTimeout(function() { handleNavCommand(cmd); }, 150);
+            }
+        } catch (e) {}
+    }
+
+    // ==================== 批量操作条（多选后出现） ====================
+    function openSelectedItems() {
+        const ids = Array.from(selectedItems);
+        const allItems = getList();
+        let opened = 0;
+        ids.forEach(function(id) {
+            const item = allItems.find(v => String(v.id) === String(id));
+            if (!item || isFolder(item) || !item.url) return;
+            openUrlIn(item.url, 'background');
+            opened++;
+        });
+        if (opened > 0) showMessage(t('msgOpenedTabs', { count: opened }), false);
+    }
+
+    function moveSelectedToFolder() {
+        const ids = Array.from(selectedItems).filter(function(id) {
+            const item = getList().find(v => String(v.id) === String(id));
+            return !!item && !isFolder(item);
+        });
+        if (!ids.length) {
+            showMessage(t('msgNoBookmarkSelected'), true);
+            return;
+        }
+        const allItems = getList();
+        const exclude = [];
+        allItems.filter(isFolder).forEach(function(f) {
+            if (ids.indexOf(String(f.id)) > -1) {
+                exclude.push(String(f.id));
+                getAllDescendantIds(f.id, allItems).forEach(d => exclude.push(String(d)));
+            }
+        });
+        showFolderPicker(function(targetId) {
+            if (!targetId) return;
+            let moved = 0;
+            ids.forEach(function(id) {
+                const item = getList().find(v => String(v.id) === String(id));
+                if (!item || isFolder(item)) return;
+                if (String(item.parentId || '') === String(targetId)) return;
+                if (editItem({ ...item, parentId: String(targetId) })) moved++;
+            });
+            clearSelection();
+            refreshList();
+            showMessage(t('msgMoved', { count: moved }), false);
+        }, exclude);
+    }
+
+    function updateBatchBar() {
+        let bar = document.getElementById('batchBar');
+        if (!deleteMode || selectedItems.size === 0) {
+            if (bar) bar.remove();
+            return;
+        }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'batchBar';
+            bar.className = 'batch-bar';
+            bar.setAttribute('role', 'toolbar');
+            document.body.appendChild(bar);
+        }
+        bar.innerHTML = '<span class="batch-bar-count">' + escapeHtml(t('batchBarLabel', { count: selectedItems.size })) + '</span>' +
+            '<button type="button" class="batch-bar-btn" data-batch="open"><i class="fas fa-external-link-alt"></i> ' + escapeHtml(t('batchOpen')) + '</button>' +
+            '<button type="button" class="batch-bar-btn" data-batch="move"><i class="fas fa-folder-open"></i> ' + escapeHtml(t('batchMove')) + '</button>' +
+            '<button type="button" class="batch-bar-btn batch-bar-danger" data-batch="delete"><i class="fas fa-trash"></i> ' + escapeHtml(t('delete')) + '</button>' +
+            '<button type="button" class="batch-bar-btn" data-batch="cancel"><i class="fas fa-xmark"></i> ' + escapeHtml(t('batchCancel')) + '</button>';
+
+        bar.querySelectorAll('[data-batch]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const action = btn.dataset.batch;
+                if (action === 'open') openSelectedItems();
+                else if (action === 'move') moveSelectedToFolder();
+                else if (action === 'delete') executeDelete();
+                else if (action === 'cancel') clearSelection();
+            });
+        });
     }
 
     // ==================== 编辑模式 ====================
@@ -2040,6 +2265,7 @@ function clearStatsCloseTimer() {
             refreshList();
             if (deleteMode) deactivateDeleteMode();
             if (editMode) deactivateEditMode();
+            offerDeleteUndo(1);
         });
     }
 
@@ -2162,17 +2388,50 @@ function clearStatsCloseTimer() {
         });
     }
 
+    // ==================== 打开方式 ====================
+    // 左键 = 新前台标签；Ctrl/Cmd + 左键、中键 = 后台标签；Shift + 左键 = 新窗口
+    function openUrlIn(url, where) {
+        if (!url) return;
+        where = where || 'tab';
+        const hasTabs = (typeof chrome !== 'undefined') && chrome.tabs && chrome.tabs.create;
+        if (where === 'window') {
+            if (typeof chrome !== 'undefined' && chrome.windows && chrome.windows.create) {
+                chrome.windows.create({ url: url });
+                return;
+            }
+            window.open(url, '_blank');
+            return;
+        }
+        if (where === 'background') {
+            if (hasTabs) { chrome.tabs.create({ url: url, active: false }); return; }
+            window.open(url, '_blank');
+            return;
+        }
+        if (hasTabs) { chrome.tabs.create({ url: url, active: true }); return; }
+        window.open(url, '_blank');
+    }
+
+    function openUrlFromEvent(url, e) {
+        if (e && e.shiftKey) return openUrlIn(url, 'window');
+        if (e && (e.ctrlKey || e.metaKey || e.button === 1)) return openUrlIn(url, 'background');
+        return openUrlIn(url, 'tab');
+    }
+
     function getContextMenuItems(item, allItems) {
         const isFolderItem = isFolder(item);
         const isInFolder = currentFolderId !== null;
         const items = [];
         if (isFolderItem) {
             items.push({ label: t('openFolder'), action: () => navigateToFolder(item.id) });
+            items.push({ label: t('addHere'), action: () => openAddModal(item.id) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
         } else {
-            items.push({ label: t('open'), action: () => window.open(item.url, '_blank') });
+            items.push({ label: t('open'), action: () => openUrlIn(item.url, 'tab') });
+            items.push({ label: t('openInBackground'), action: () => openUrlIn(item.url, 'background') });
+            items.push({ label: t('openInNewWindow'), action: () => openUrlIn(item.url, 'window') });
+            items.push({ label: t('addHere'), action: () => openAddModal(currentFolderId) });
             items.push({ label: t('copy'), action: () => copyUrl(item.url) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
@@ -2375,8 +2634,16 @@ function clearStatsCloseTimer() {
                 if (isFolderItem) {
                     navigateToFolder(item.id);
                 } else if (item.url) {
-                    window.open(item.url, '_blank');
+                    openUrlFromEvent(item.url, e);
                 }
+            });
+
+            // 中键：后台标签页打开（浏览器惯例）
+            card.addEventListener('auxclick', function(e) {
+                if (e.button !== 1 || isFolderItem || deleteMode || editMode) return;
+                if (!item.url) return;
+                e.preventDefault();
+                openUrlIn(item.url, 'background');
             });
 
             card.addEventListener('contextmenu', function(e) {
@@ -2457,8 +2724,10 @@ function clearStatsCloseTimer() {
         if (urlInput) clearFieldValidation(urlInput, urlErr);
     }
 
-    function openAddModal() {
+    function openAddModal(targetFolderId) {
         exitAllModes();
+        const isValidTarget = (typeof targetFolderId === 'string' || typeof targetFolderId === 'number');
+        addTargetFolderId = isValidTarget ? String(targetFolderId) : null;
         applyAddModalMode(false, false);
         const nameInput = document.getElementById('addName');
         if (nameInput) nameInput.value = '';
@@ -2499,7 +2768,8 @@ function clearStatsCloseTimer() {
 
         if (!name) { showMessage(t('msgEnterName'), true); nameInput.focus(); return; }
         const newItem = { name: name, type: isFolderItem ? 'folder' : 'bookmark' };
-        if (currentFolderId !== null) newItem.parentId = String(currentFolderId);
+        const targetFolderId = addTargetFolderId !== null ? addTargetFolderId : currentFolderId;
+        if (targetFolderId !== null) newItem.parentId = String(targetFolderId);
 
         if (!isFolderItem) {
             if (!url) { showMessage(t('msgEnterUrl'), true); if (urlInput) urlInput.focus(); return; }
@@ -2514,6 +2784,11 @@ function clearStatsCloseTimer() {
         }
         const modal = document.getElementById('addModal');
         if (modal) modal.style.display = 'none';
+        if (addTargetFolderId !== null && String(addTargetFolderId) !== String(currentFolderId)) {
+            const target = getList().find(v => String(v.id) === String(addTargetFolderId));
+            if (target) showMessage(t('msgAddedToFolder', { name: target.name }), false);
+        }
+        addTargetFolderId = null;
         refreshList();
         if (nameInput) nameInput.value = '';
         if (urlInput) urlInput.value = '';
@@ -3635,7 +3910,7 @@ function clearStatsCloseTimer() {
     // ==================== 核心事件绑定 ====================
     function bindCoreEvents() {
         const addBtn = document.getElementById('ctrlAddBtn');
-        if (addBtn) addBtn.addEventListener('click', openAddModal);
+        if (addBtn) addBtn.addEventListener('click', function() { openAddModal(); });
 
         const confirmAdd = document.getElementById('confirmAddBtn');
         if (confirmAdd) confirmAdd.addEventListener('click', submitAdd);
@@ -3786,6 +4061,9 @@ function startApp() {
     applyBackground();
     refreshList();
     initSortable();
+
+    // 浏览器级快捷键（commands）转进来的命令
+    bindNavCommands();
 
     // 多标签页同时打开时，别各自为政地互相覆盖
     bindModalFocusTrap();

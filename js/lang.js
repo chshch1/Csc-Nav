@@ -176,6 +176,24 @@ const LANG_DATA = {
         msgEnterNewName: '⚠️ 请输入新的卡片名称',
         msgCardNotExist: '⚠️ 卡片不存在，可能已被删除',
 
+        // 打开方式 / 在此新建 / 删除撤销 / 批量操作 / 快捷键
+        openInNewWindow: '在新窗口打开',
+        openInBackground: '在后台标签页打开',
+        addHere: '在此新建',
+        msgAddedToFolder: '✅ 已添加到「{name}」',
+        undo: '撤销',
+        msgDeleted: '已删除 {count} 项',
+        msgUndoDone: '✅ 已恢复删除的内容',
+        msgUndoExpired: '⚠️ 撤销已失效，操作已生效',
+        msgSelectHint: '点选要处理的卡片，底部可批量打开 / 移动 / 删除',
+        msgNoBookmarkSelected: '⚠️ 选中的都是文件夹，没有可移动的书签',
+        batchBarLabel: '已选 {count} 项',
+        batchOpen: '全部打开',
+        batchMove: '移到文件夹',
+        batchCancel: '取消选择',
+        msgOpenedTabs: '✅ 已在后台打开 {count} 个标签页',
+        msgMoved: '✅ 已移动 {count} 项',
+
         // 卡片图标（自动 / 手选 / 字母块）
         iconModeTitle: '卡片图标',
         iconModeAuto: '自动',
@@ -399,6 +417,24 @@ const LANG_DATA = {
         msgNoCardToEdit: '⚠️ No card selected to edit',
         msgEnterNewName: '⚠️ Please enter new card name',
         msgCardNotExist: '⚠️ Card does not exist, may have been deleted',
+
+        // Open modes / add-here / delete undo / batch actions / shortcuts
+        openInNewWindow: 'Open in new window',
+        openInBackground: 'Open in background tab',
+        addHere: 'Add here',
+        msgAddedToFolder: '✅ Added to "{name}"',
+        undo: 'Undo',
+        msgDeleted: 'Deleted {count} item(s)',
+        msgUndoDone: '✅ Deleted items restored',
+        msgUndoExpired: '⚠️ Undo expired, the change is already applied',
+        msgSelectHint: 'Click cards to select; batch open / move / delete below',
+        msgNoBookmarkSelected: '⚠️ Only folders selected, no bookmark to move',
+        batchBarLabel: '{count} selected',
+        batchOpen: 'Open all',
+        batchMove: 'Move to folder',
+        batchCancel: 'Clear selection',
+        msgOpenedTabs: '✅ Opened {count} tab(s) in background',
+        msgMoved: '✅ Moved {count} item(s)',
 
         // Card icons (auto / manual / letter block)
         iconModeTitle: 'Card icons',

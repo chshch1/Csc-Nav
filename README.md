@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-107%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-154%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -51,7 +51,8 @@
 - **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；删除两步确认，删除文件夹级联删除其下全部内容。
 - **文件夹导航**：点卡片进入、`Backspace` 返回上级、顶部按钮自动变「主页」；单层目录，不做无限嵌套。
 - **拖拽排序**：拖动调整位置与跨目录顺序；拖到文件夹卡片上停留 0.8 秒弹确认后移入。
-- **右键菜单**：打开、复制链接、修改、删除、移入 / 移出文件夹。
+- **打开方式**：左键 = 新前台标签；`Ctrl`/`Cmd` + 左键、中键 = 后台标签；`Shift` + 左键 = 新窗口；右键菜单里也有同样三项。
+- **右键菜单**：打开 / 后台打开 / 新窗口打开、在此新建、复制链接、选择图标、修改、删除、移入 / 移出文件夹。
 
 ### 卡片图标
 
@@ -73,6 +74,22 @@
 - **外观可调**：每行列数（8–16，按容器实际宽度计算，任意分辨率都生效）、卡片字号、奇偶行配色、透明度、行列间距。
 - **背景图**：支持 jpg / png / gif / webp，上限 2MB，可一键恢复默认星空。
 - **中英双语**：zh / en 各 182 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
+
+### 多选与撤销
+
+- **批量操作条**：进入多选后选中卡片，底部浮出操作条，可「全部打开（后台）」「移到文件夹」「删除」「取消选择」。
+- **删除撤销**：单个或批量删除后右上角出现「撤销」，10 秒内点一下即可原样恢复（含图标映射与所在目录）。
+- **在此新建**：右键文件夹卡片直接往里建卡片，右键书签则在当前目录建，建完给出「已添加到「某文件夹」」提示。
+
+### 快捷键（浏览器级）
+
+| 快捷键 | 作用 |
+| :--- | :--- |
+| `Ctrl+Shift+K` / `⌘⇧K` | 聚焦搜索框（当前页不是导航页时先打开导航页） |
+| `Ctrl+Shift+L` / `⌘⇧L` | 新建卡片 |
+| `Ctrl+Shift+X` / `⌘⇧X` | 进出多选模式（已选内容时再按一次进入删除确认） |
+
+在 `chrome://extensions/shortcuts` 可自行改键。快捷键由 `js/background.js` 这个 service worker 接收，通过 `chrome.tabs.sendMessage` 转给当前导航页；当前页不是导航页时改开一个新标签页并带 `?cmd=` 参数落地执行。
 
 ### 数据与备份
 
@@ -103,6 +120,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 │   └── all.min.css           Font Awesome 6.4.0 图标字体样式
 ├── js/
 │   ├── main.js               卡片、目录、搜索、设置、WebDAV、镜像
+│   ├── background.js         浏览器级快捷键的 service worker
 │   ├── lang.js               zh / en 语言包
 │   ├── popup.js              工具栏弹窗逻辑
 │   └── sortable.min.js       Sortable.js 1.15.0（MIT）
@@ -111,7 +129,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 ├── images/bg.jpg             默认背景图
 ├── _locales/                 扩展名称与描述（zh_CN / en）
 ├── tools/pack_crx.sh         一键打包 crx + zip
-├── tests/                    jsdom 回归 + 静态检查（7 个脚本）
+├── tests/                    jsdom 回归 + 静态检查（8 个脚本）
 └── .github/workflows/
     └── build-crx.yml         测试 / 打包 / Release
 ```
@@ -127,6 +145,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 平台 | Chrome / Edge 等 Chromium 内核，`manifest_version: 3`（需 Chrome 88+） |
 | 语言 | 原生 JavaScript（ES2020，无打包、无转译）+ 原生 CSS |
 | 入口 | `chrome_url_overrides.newtab` → `index.html`；`action.default_popup` → `popup.html` |
+| 快捷键 | `commands` 三条 + `background.js`（service worker）转发；`chrome.tabs` API 控制前后台与窗口 |
 | 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置） |
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
 | 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
@@ -170,7 +189,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 107 项断言，纯 jsdom，无需浏览器
+npm test         # 154 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -182,6 +201,7 @@ npm test         # 107 项断言，纯 jsdom，无需浏览器
 | `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
 | `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判 |
+| `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
 
 ### 发版
 
@@ -215,6 +235,17 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.3.0（2026-12-15）
+
+按「P0 高价值低成本」清单一次性补齐五个能力。
+
+- **浏览器级快捷键**：新增 `commands` 三条（`Ctrl+Shift+K` 聚焦搜索、`Ctrl+Shift+L` 新建卡片、`Ctrl+Shift+X` 多选）+ `js/background.js` service worker 转发；当前页不是导航页时自动开标签页并带 `?cmd=` 落地执行。实测三条快捷键均注册成功（`chrome.commands.getAll()` 可见）
+- **删除撤销**：删除前存一份快照（数据 + 图标映射 + 手动图标 + 所在目录），Toast 右上角给「撤销」按钮，10 秒内可原样恢复；新增卡片级与批量删除两条路径都覆盖
+- **打开方式**：`chrome.tabs` / `chrome.windows` 取代一刀切的 `window.open`——左键新前台标签、`Ctrl`/`Cmd` + 左键与中键后台标签、`Shift` + 左键新窗口，右键菜单同样三项
+- **批量操作**：多选后底部浮出操作条，支持「全部打开（后台）」「移到文件夹」「删除」「取消选择」，不再只能批量删
+- **右键「在此新建」**：文件夹上直接往里建卡片，书签上则在当前目录建，建完提示已添加到哪个文件夹
+- **测试**：新增 `tests/p0.js` 37 项断言，总数 107 → 154 全绿
 
 ### v0.2.1（2026-12-15）
 

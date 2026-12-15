@@ -6,5 +6,17 @@
   "extDescription": {
     "message": "Local URL navigator, used as new tab page, supports add/edit/delete and drag-and-drop sorting",
     "description": "Extension description"
+  },
+  "cmdOpenSearch": {
+    "message": "Focus the search box (opens the nav page first if needed)",
+    "description": "Focus the search box"
+  },
+  "cmdAddBookmark": {
+    "message": "Add a new card",
+    "description": "Add a new card"
+  },
+  "cmdToggleSelect": {
+    "message": "Multi-select mode: open / move to folder / batch delete",
+    "description": "Toggle multi-select mode"
   }
 }

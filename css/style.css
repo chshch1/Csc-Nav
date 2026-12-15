@@ -1214,6 +1214,102 @@ input[type="range"]::-webkit-slider-thumb:hover {
     border-left-color: #ef4444;
 }
 
+/* 带动作按钮的 Toast（撤销删除等） */
+.toast-action {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+}
+.toast-action .toast-text {
+    flex: 1;
+}
+.toast-btn {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    font-size: 0.85rem;
+    color: #0f172a;
+    cursor: pointer;
+    background: #38bdf8;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+.toast-btn:hover {
+    background: #7dd3fc;
+    transform: translateY(-1px);
+}
+.toast-btn:focus-visible {
+    outline: 2px solid #bae6fd;
+    outline-offset: 2px;
+}
+
+/* ==================== 批量操作条 ==================== */
+.batch-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    animation: batchBarIn 0.18s ease-out;
+}
+@keyframes batchBarIn {
+    from { opacity: 0; transform: translate(-50%, 12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+.batch-bar-count {
+    padding-right: 4px;
+    font-size: 0.9rem;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.batch-bar-btn {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 7px 12px;
+    font-size: 0.88rem;
+    color: #e2e8f0;
+    cursor: pointer;
+    background: rgba(148, 163, 184, 0.16);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 9px;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.batch-bar-btn:hover {
+    background: rgba(56, 189, 248, 0.25);
+    border-color: #38bdf8;
+}
+.batch-bar-btn:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+.batch-bar-danger:hover {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: #ef4444;
+}
+@media (max-width: 720px) {
+    .batch-bar {
+        left: 12px;
+        right: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+        transform: none;
+    }
+}
+
 @media (max-width: 480px) {
     .toast-stack {
         left: 12px;
