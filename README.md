@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-199%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-200%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：199 项断言（14 项静态检查 + 185 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：200 项断言（15 项静态检查 + 185 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -97,7 +97,7 @@
 
 ### 数据与备份
 
-- **本地导入导出**：JSON 导出备份；导入二次确认 + 5MB 上限 + 导入前自动快照，设置里可一键「撤回导入」。
+- **本地导入导出**：JSON 导出备份；导入二次确认 + 5MB 上限 + 导入前自动快照，设置里可一键「撤销」。
 - **坚果云 WebDAV**：手动备份 / 恢复，凭据按 UTF-8 编码、请求带 20 秒超时；手动备份与每日自动备份分文件存放，恢复时先手动后自动。
 - **历史版本**：每次备份额外向 `Lingdong/versions/` 归档一份 `lingdong_nav_YYYYMMDD-HHmmss.json`，云端只保留最近 5 份（自动清理最旧的）；设置里点「历史版本」列出远端快照，选任意一份即可恢复，不必只依赖最新那次。
 - **数据损坏保护**：`bookList` 解析失败时先把原文另存为 `bookList_corrupt_<时间戳>` 再空列表启动，绝不用示例数据覆盖真实数据。
@@ -200,7 +200,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 199 项断言，无需浏览器
+npm test         # 200 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -247,6 +247,14 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.4（2026-12-15）
+
+数据管理继续收短按钮。
+
+- **文案收短**：「撤回导入」→「撤销」（英文 `Undo`）；按钮的悬浮提示与确认弹窗标题改指向更完整的「撤销导入 / Undo import」，短标签不丢语义
+- **提示同步**：导入后的快照提示、撤销成功 / 无快照两条 Toast 一并从「撤回」改成「撤销」，中英成对
+- **测试**：`check-static` 新增「撤回导入按钮已收短为撤销」守护（同时禁止「撤回导入」回流），14 → 15 项，总数 199 → 200 全绿
 
 ### v0.4.3（2026-12-15）
 

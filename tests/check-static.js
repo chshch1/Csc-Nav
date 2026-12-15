@@ -84,6 +84,8 @@ check('WebDAV 行内是 2 个输入框 + 4 个按钮',
     'input ' + (webdavRow.match(/<input /g) || []).length + ' / button ' + (webdavRow.match(/class="settings-action-btn webdav-btn"/g) || []).length);
 check('「测试连接」已收短为「测试」', !settingsHtml.includes('>测试连接<'));
 check('「历史版本」按钮已收短为「历史」', !/>历史版本<\/span>/.test(settingsHtml));
+check('「撤回导入」按钮已收短为「撤销」',
+    /data-i18n="undoImport">撤销</.test(settingsHtml) && !/撤回导入<\/span>/.test(settingsHtml));
 
 console.log('\n静态检查：' + (failed === 0 ? '全部通过' : failed + ' 项失败'));
 process.exit(failed === 0 ? 0 : 1);
