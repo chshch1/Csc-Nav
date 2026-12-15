@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-200%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-201%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：200 项断言（15 项静态检查 + 185 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：201 项断言（16 项静态检查 + 185 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -200,7 +200,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 200 项断言，无需浏览器
+npm test         # 201 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -247,6 +247,14 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.5（2026-12-15）
+
+补亮色档漏掉的深色块。
+
+- **百度 / 谷歌那圈深色底**：`.engine-buttons` 容器还是 `rgba(30,42,58,.6)`，里面按钮已经变白了，结果亮色下像套了个黑框——现在容器一起改成浅白玻璃底 + 浅描边
+- **顺带补的同批漏点**：添加 / 修改弹窗的 `.input-group input` 与 label、设置里的取色块与「恢复」小圆钮、滑轨底色（`#334155` → 浅灰）、「移入文件夹」的 `#folderSelect` 与其 `option`、右下角统计面板与圆形开关、滚动条轨道 / 滑块
+- **回归网**：`tests/check-static.js` 新增一条「亮色档覆盖所有关键控件」检查，列出 14 个必须存在 `html[data-theme="light"] …` 规则的控件，少一个就红，静态检查 15 → 16 项，总数 200 → 201
 
 ### v0.4.4（2026-12-15）
 

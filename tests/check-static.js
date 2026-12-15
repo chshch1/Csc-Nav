@@ -84,6 +84,20 @@ check('WebDAV 行内是 2 个输入框 + 4 个按钮',
     'input ' + (webdavRow.match(/<input /g) || []).length + ' / button ' + (webdavRow.match(/class="settings-action-btn webdav-btn"/g) || []).length);
 check('「测试连接」已收短为「测试」', !settingsHtml.includes('>测试连接<'));
 check('「历史版本」按钮已收短为「历史」', !/>历史版本<\/span>/.test(settingsHtml));
+// ---------- 5. 亮色档必须覆盖到「深色档写死底色」的关键控件 ----------
+const lightCritical = [
+    '.engine-buttons', '.engine-btn', '.toolbar-buttons', '.tool-btn', '.search-wrapper',
+    '.input-group input', '.input-group label', '.modal-content', '.settings-action-btn',
+    '#folderSelect', 'input[type="range"]', '.color-item-single input[type="color"]',
+    '.stats-float-toggle', '.stats-float-content'
+];
+const lightCss = styleCss;
+const uncovered = lightCritical.filter((sel) => {
+    const needle = 'html[data-theme="light"] ' + sel;
+    return !lightCss.includes(needle);
+});
+check('亮色档覆盖所有关键控件（不留深色块）', uncovered.length === 0, JSON.stringify(uncovered));
+
 check('「撤回导入」按钮已收短为「撤销」',
     /data-i18n="undoImport">撤销</.test(settingsHtml) && !/撤回导入<\/span>/.test(settingsHtml));
 
