@@ -71,5 +71,19 @@ const referenced = []
 const missingFiles = referenced.filter((f) => !fs.existsSync(path.join(ROOT, f)));
 check('manifest 引用的资源文件都存在', missingFiles.length === 0, JSON.stringify(missingFiles));
 
+// ---------- 4. 设置面板：WebDAV 两个输入框 + 四个按钮必须挤在同一行 ----------
+const settingsHtml = read('index.html');
+const styleCss = read('css/style.css');
+const rowBlock = styleCss.match(/\.webdav-config-row \{([\s\S]*?)\}/);
+check('WebDAV 行不换行（flex-wrap: nowrap）',
+    !!(rowBlock && /flex-wrap:\s*nowrap/.test(rowBlock[1])),
+    rowBlock ? rowBlock[1].replace(/\s+/g, ' ').trim() : '未找到 .webdav-config-row');
+const webdavRow = (settingsHtml.match(/<div class="webdav-config-row">([\s\S]*?)<\/div>/) || [])[1] || '';
+check('WebDAV 行内是 2 个输入框 + 4 个按钮',
+    (webdavRow.match(/<input /g) || []).length === 2 && (webdavRow.match(/class="settings-action-btn webdav-btn"/g) || []).length === 4,
+    'input ' + (webdavRow.match(/<input /g) || []).length + ' / button ' + (webdavRow.match(/class="settings-action-btn webdav-btn"/g) || []).length);
+check('「测试连接」已收短为「测试」', !settingsHtml.includes('>测试连接<'));
+check('「历史版本」按钮已收短为「历史」', !/>历史版本<\/span>/.test(settingsHtml));
+
 console.log('\n静态检查：' + (failed === 0 ? '全部通过' : failed + ' 项失败'));
 process.exit(failed === 0 ? 0 : 1);

@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-195%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-199%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：195 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：199 项断言（14 项静态检查 + 185 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -200,12 +200,12 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 195 项断言，纯 jsdom，无需浏览器
+npm test         # 199 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
 | :--- | :--- |
-| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、manifest 引用文件存在 |
+| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、manifest 引用文件存在、设置面板 WebDAV 行不换行且为 2 输入框 + 4 按钮 |
 | `tests/core.js` | 卡片增删改查、文件夹导航、右键菜单、拖拽、落盘 |
 | `tests/popup-mirror.js` | 工具栏弹窗统计、`chrome.storage.local` 镜像回填 |
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
@@ -247,6 +247,15 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.3（2026-12-15）
+
+坚果云 WebDAV 那块继续压缩，把六个控件塞回一行。
+
+- **文案收短**：「测试连接」→「测试」，「历史版本」→「历史」（英文 `Test` / `History`），按钮宽度从 96px 降到 60~62px，两个输入框各让出位置后仍各留 132px
+- **一行布局**：`.webdav-config-row` 由 `flex-wrap: wrap` 改为 `nowrap`，输入框 `flex: 1 1 90px; min-width: 0`（可以压缩、不再撑破），按钮 `flex: 0 0 auto`；输入框与按钮统一 `height: 34px`，六个控件基线严格对齐（实测 `top` 全为同一像素）
+- **副标题省一行**：「📁 备份目录：Lingdong · 服务器：dav.jianguoyun.com/dav/」去掉重复的 `https://`，从两行压回一行
+- **测试**：`tests/check-static.js` 新增 4 条守护（行内 `nowrap`、行内必须 2 输入框 + 4 按钮、「测试连接」「历史版本」不得回流），10 → 14 项，总数 195 → 199 全绿
 
 ### v0.4.2（2026-12-15）
 

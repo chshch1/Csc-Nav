@@ -780,19 +780,21 @@ input[type="range"]::-webkit-slider-thumb:hover {
 
 .webdav-config-row {
     display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 6px;
+    flex-wrap: nowrap;
     align-items: center;
     margin-top: 8px;
 }
 .webdav-config-row input[type="text"],
 .webdav-config-row input[type="password"] {
-    flex: 1;
-    min-width: 120px;
+    flex: 1 1 90px;
+    min-width: 0;
+    width: auto;
+    height: 34px;
     background: #0f172a;
     border: 1px solid #334155;
     border-radius: 8px;
-    padding: 8px 12px;
+    padding: 0 10px;
     color: #e2e8f0;
     font-size: 0.85rem;
     outline: none;
@@ -802,7 +804,15 @@ input[type="range"]::-webkit-slider-thumb:hover {
     border-color: #3b82f6;
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
 }
-.webdav-config-row .webdav-btn { flex: 0 1 auto; justify-content: center; white-space: nowrap; }
+/* 2 个输入框 + 4 个按钮压在同一行：按钮只占内容宽度，输入框吃掉剩余空间 */
+.webdav-config-row .webdav-btn {
+    flex: 0 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+    height: 34px;
+    padding: 0 9px;
+    gap: 4px;
+}
 .webdav-note { margin-top: 6px; }
 
 #folderSelect {
