@@ -160,6 +160,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
 | 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
 | 拖拽 | Sortable.js 1.15.0（MIT，本地引用）；非手动排序档自动 `disabled` |
+| 拼音 | `js/pinyin.js`：拼音边界表取自 AOSP HanziToPinyin（Apache-2.0），经 tiny-pinyin v1.3.2（MIT）整理；运行时只做 `Intl.Collator('zh-CN')` 二分，不加载整本字典 |
 | 排序 / 主题 | 卡片自带 `createdAt` / `lastUsedAt`，四档排序由 `sortItemsByMode` 统一处理；主题用 `data-theme` + CSS 变量，`auto` 监听 `prefers-color-scheme` |
 | 无障碍 | 搜索框 combobox 语义 + 方向键导航，Toast `aria-live`，弹窗焦点陷阱与焦点归位 |
 | 权限 | `storage`、`favicon`、`https://dav.jianguoyun.com/*`（无 `tabs`、无 `<all_urls>`、无书签权限） |
