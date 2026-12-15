@@ -219,28 +219,24 @@
 
             <hr class="settings-divider">
 
-            <!-- 界面主题 -->
-            <div class="settings-group">
-                <label><i class="fas fa-moon"></i> <span data-i18n="themeTitle">界面主题</span></label>
-                <div class="settings-btn-group" id="themeGroup">
-                    <button type="button" class="settings-action-btn" data-theme-mode="dark" data-i18n="themeDark">深色</button>
-                    <button type="button" class="settings-action-btn" data-theme-mode="light" data-i18n="themeLight">亮色</button>
-                    <button type="button" class="settings-action-btn" data-theme-mode="auto" data-i18n="themeAuto">跟随系统</button>
+            <!-- 界面主题 + 卡片图标（左右并排） -->
+            <div class="settings-row align-stretch">
+                <div class="settings-group settings-group-half">
+                    <label><i class="fas fa-moon"></i> <span data-i18n="themeTitle">界面主题</span></label>
+                    <div class="settings-btn-group" id="themeGroup">
+                        <button type="button" class="settings-action-btn" data-theme-mode="dark" data-i18n="themeDark">深色</button>
+                        <button type="button" class="settings-action-btn" data-theme-mode="light" data-i18n="themeLight">亮色</button>
+                    </div>
+                    <div class="settings-note" data-i18n="themeNote">深色为默认；亮色档使用浅色卡片与浅色面板。</div>
                 </div>
-                <div class="settings-note" data-i18n="themeNote">亮色档使用浅色卡片与浅色面板；跟随系统会随操作系统深浅色自动切换。</div>
-            </div>
-
-            <hr class="settings-divider">
-
-            <!-- 卡片图标显示方式 -->
-            <div class="settings-group">
-                <label><i class="fas fa-icons"></i> <span data-i18n="iconModeTitle">卡片图标</span></label>
-                <div class="settings-btn-group" id="iconModeGroup">
-                    <button type="button" class="settings-action-btn" data-icon-mode="auto" data-i18n="iconModeAuto">自动</button>
-                    <button type="button" class="settings-action-btn" data-icon-mode="manual" data-i18n="iconModeManual">手选</button>
-                    <button type="button" class="settings-action-btn" data-icon-mode="letter" data-i18n="iconModeLetter">字母块</button>
+                <div class="settings-group settings-group-half">
+                    <label><i class="fas fa-icons"></i> <span data-i18n="iconModeTitle">卡片图标</span></label>
+                    <div class="settings-btn-group" id="iconModeGroup">
+                        <button type="button" class="settings-action-btn" data-icon-mode="auto" data-i18n="iconModeAuto">自动</button>
+                        <button type="button" class="settings-action-btn" data-icon-mode="manual" data-i18n="iconModeManual">手选</button>
+                    </div>
+                    <div class="settings-note" data-i18n="iconModeNote">自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标。右键卡片可单独指定图标。</div>
                 </div>
-                <div class="settings-note" data-i18n="iconModeNote">自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标；字母块：一律首字母块。右键卡片可单独指定图标。</div>
             </div>
 
             <hr class="settings-divider">

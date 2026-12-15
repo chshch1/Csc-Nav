@@ -198,15 +198,13 @@ const LANG_DATA = {
         iconModeTitle: '卡片图标',
         iconModeAuto: '自动',
         iconModeManual: '手选',
-        iconModeLetter: '字母块',
-        iconModeNote: '自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标；字母块：一律首字母块。右键卡片可单独指定图标。',
+        iconModeNote: '自动：优先显示网站真实图标，取不到时回退内置图标；手选：只用手动指定和内置图标。右键卡片可单独指定图标。',
 
         // 主题
         themeTitle: '界面主题',
         themeDark: '深色',
         themeLight: '亮色',
-        themeAuto: '跟随系统',
-        themeNote: '亮色档使用浅色卡片与浅色面板；跟随系统会随操作系统深浅色自动切换。',
+        themeNote: '深色为默认；亮色档使用浅色卡片与浅色面板。',
 
         // 搜索增强
         searchOnEngine: '用{engine}搜索「{keyword}」',
@@ -461,15 +459,13 @@ const LANG_DATA = {
         iconModeTitle: 'Card icons',
         iconModeAuto: 'Auto',
         iconModeManual: 'Manual',
-        iconModeLetter: 'Letters',
-        iconModeNote: 'Auto: use the real site icon, falling back to a built-in icon; Manual: only your picked and built-in icons; Letters: always a letter block. Right-click a card to pick an icon.',
+        iconModeNote: 'Auto: use the real site icon, falling back to a built-in icon; Manual: only your picked and built-in icons. Right-click a card to pick an icon.',
 
         // Theme
         themeTitle: 'Theme',
         themeDark: 'Dark',
         themeLight: 'Light',
-        themeAuto: 'System',
-        themeNote: 'Light uses pale cards and panels; System follows your OS light/dark setting.',
+        themeNote: 'Dark is the default; Light uses pale cards and panels.',
 
         // Search enhancements
         searchOnEngine: 'Search “{keyword}” with {engine}',

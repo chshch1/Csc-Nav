@@ -215,7 +215,7 @@ function openSettings(window) {
         window.close();
     }
 
-    // ---------- 7. 主题：亮色 / 跟随系统 ----------
+    // ---------- 7. 主题：只有深色 / 亮色两档 ----------
     {
         const window = boot({ settings: { theme: 'light' } });
         await wait(400);
@@ -226,24 +226,31 @@ function openSettings(window) {
 
         openSettings(window);
         await wait(150);
-        check('主题按钮共 3 档', doc.querySelectorAll('#themeGroup button[data-theme-mode]').length === 3);
+        check('主题按钮只剩 2 档', doc.querySelectorAll('#themeGroup button[data-theme-mode]').length === 2,
+            String(doc.querySelectorAll('#themeGroup button[data-theme-mode]').length));
+        check('没有「跟随系统」按钮', !doc.querySelector('#themeGroup button[data-theme-mode="auto"]'));
         check('当前档位高亮为「亮色」', doc.querySelector('#themeGroup button.active').dataset.themeMode === 'light');
 
         doc.querySelector('#themeGroup button[data-theme-mode="dark"]').click();
         await wait(150);
         check('切回深色后 data-theme=dark', doc.documentElement.getAttribute('data-theme') === 'dark' &&
             !doc.body.classList.contains('theme-light'));
-
-        doc.querySelector('#themeGroup button[data-theme-mode="auto"]').click();
-        await wait(150);
-        check('跟随系统（系统深色）落到 dark', doc.documentElement.getAttribute('data-theme') === 'dark');
+        check('切回深色后高亮跟随',
+            doc.querySelector('#themeGroup button.active').dataset.themeMode === 'dark');
         window.close();
     }
     {
+        // 老存档里 theme:'auto' 必须静默回落深色，不能出现按钮全不高亮
         const window = boot({ settings: { theme: 'auto' }, prefersLight: true });
         await wait(400);
-        check('跟随系统（系统浅色）落到 light', window.document.documentElement.getAttribute('data-theme') === 'light',
-            String(window.document.documentElement.getAttribute('data-theme')));
+        const doc = window.document;
+        check('老 auto 设置回落深色（忽略系统浅色）',
+            doc.documentElement.getAttribute('data-theme') === 'dark',
+            String(doc.documentElement.getAttribute('data-theme')));
+        openSettings(window);
+        await wait(150);
+        check('回落档位在按钮上高亮为「深色」',
+            doc.querySelector('#themeGroup button.active').dataset.themeMode === 'dark');
         window.close();
     }
 

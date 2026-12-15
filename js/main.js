@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.1',
+        version: EXT_VERSION || '0.4.2',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -253,7 +253,7 @@ function clearAllManualIcons() {
 function initIconSystem() {
     // 0. 手动图标覆盖层；顺手预热「默认地球图」签名，首屏就不用等探测
     manualIconMap = loadManualIconMap();
-    if (getSettings().iconMode !== 'letter') getDefaultFaviconSignature();
+    getDefaultFaviconSignature();
 
     // 1. 从 localStorage 加载已有的图标映射
     const savedMap = loadIconMap();
@@ -372,28 +372,6 @@ function getFaviconUrl(url) {
     }
 }
 
-function getLetterOf(name) {
-    const str = String(name || '').trim();
-    if (!str) return '#';
-    const first = Array.from(str)[0];
-    return /[a-z0-9]/i.test(first) ? first.toUpperCase() : first;
-}
-
-function getHueOf(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-        hash = ((hash << 5) - hash) + str.charCodeAt(i);
-        hash = hash & hash;
-    }
-    return Math.abs(hash) % 360;
-}
-
-function buildLetterIconHtml(name) {
-    const hue = getHueOf(String(name || ''));
-    return '<span class="url-icon icon-letter" style="--icon-hue:' + hue + '" aria-hidden="true">' +
-        escapeHtml(getLetterOf(name)) + '</span>';
-}
-
 function buildFaviconImgHtml(url, fallbackClass, pageUrl) {
     return '<img class="url-icon icon-favicon" src="' + escapeHtml(url) + '" alt=""' +
         ' data-fallback-cls="' + escapeHtml(fallbackClass) + '"' +
@@ -488,8 +466,6 @@ function buildCardIconHtml(item, iconMode) {
     if (isFolder(item)) {
         return '<i class="fas fa-folder url-icon" style="color:#fbbf24;"></i>';
     }
-
-    if (iconMode === 'letter') return buildLetterIconHtml(item.name);
 
     const iconClass = iconMap.get(item.id) || getDistinctIconForId(item.id, item.name);
     if (iconMode === 'manual') return '<i class="' + iconClass + ' url-icon"></i>';
@@ -882,9 +858,9 @@ function applyLanguage() {
             rowGap: DEFAULT_ROW_GAP,
             colGap: DEFAULT_COL_GAP,
             fontSize: DEFAULT_FONT_SIZE,
-            // 卡片图标：auto = 站点图标优先 / manual = 只用内置或手动图标 / letter = 首字母块
+            // 卡片图标：auto = 站点图标优先 / manual = 只用内置或手动图标
             iconMode: 'auto',
-            // 主题：dark 深色（默认）/ light 亮色 / auto 跟随系统
+            // 主题：dark 深色（默认）/ light 亮色
             theme: 'dark',
             // 亮色档的卡片交替底色，单独存一套，避免切主题时把用户自选色冲掉
             lightOddColor: DEFAULT_LIGHT_ODD_COLOR,
@@ -894,7 +870,12 @@ function applyLanguage() {
         if (saved) {
             try {
                 const parsed = JSON.parse(saved);
-                return { ...defaultSettings, ...parsed };
+                const merged = { ...defaultSettings, ...parsed };
+                // 已下线的档位（图标「字母块」、主题「跟随系统」）静默归位，避免按钮全不高亮
+                if (merged.iconMode === 'letter') merged.iconMode = 'auto';
+                if (merged.iconMode !== 'manual') merged.iconMode = 'auto';
+                if (merged.theme !== 'light') merged.theme = 'dark';
+                return merged;
             } catch (e) { return defaultSettings; }
         }
         return defaultSettings;
@@ -941,21 +922,12 @@ function applyLanguage() {
     }
 
     // ==================== 主题（深色 / 亮色 / 跟随系统） ====================
-    let systemThemeMedia = null;
-
     function getThemeMode() {
-        const mode = getSettings().theme;
-        return (mode === 'light' || mode === 'auto') ? mode : 'dark';
+        return getSettings().theme === 'light' ? 'light' : 'dark';
     }
 
     function resolveTheme() {
-        if (getThemeMode() !== 'auto') return getThemeMode();
-        try {
-            if (typeof window !== 'undefined' && window.matchMedia) {
-                return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-            }
-        } catch (e) { /* 老环境没有 matchMedia，按深色处理 */ }
-        return 'dark';
+        return getThemeMode();
     }
 
     function isLightTheme() {
@@ -968,13 +940,6 @@ function applyLanguage() {
             document.documentElement.setAttribute('data-theme', resolved);
             if (document.body) document.body.classList.toggle('theme-light', resolved === 'light');
         } catch (e) { /* 无 DOM 的测试环境忽略 */ }
-        // 跟随系统时，操作系统切换深浅色要立刻跟上（监听只挂一次）
-        if (getThemeMode() === 'auto' && !systemThemeMedia && typeof window !== 'undefined' && window.matchMedia) {
-            systemThemeMedia = window.matchMedia('(prefers-color-scheme: light)');
-            const onChange = function() { applyTheme(); applyRowColors(); };
-            if (systemThemeMedia.addEventListener) systemThemeMedia.addEventListener('change', onChange);
-            else if (systemThemeMedia.addListener) systemThemeMedia.addListener(onChange);
-        }
         return resolved;
     }
 

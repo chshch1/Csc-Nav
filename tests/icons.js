@@ -154,28 +154,29 @@ function cardById(window, id) {
         window.close();
     }
 
-    // ---------- 5. 字母块档：首字母 + 色相 ----------
+    // ---------- 5. 字母块档已下线：老设置静默回落自动档 ----------
     {
         const window = boot({ seed: SEED, settings: JSON.stringify({ iconMode: 'letter' }) });
         await wait(300);
+        const doc = window.document;
         const card = cardById(window, 'b1');
-        const letter = card.querySelector('.icon-letter');
-        check('字母块档渲染字母块', !!letter);
-        check('字母块取名称首字（中文取整字）', letter && letter.textContent.trim() === '百', letter && letter.textContent);
-        check('字母块带稳定色相', !!(letter && /--icon-hue:\d+/.test(letter.getAttribute('style'))),
-            letter && letter.getAttribute('style'));
-        const gh = cardById(window, 'b2').querySelector('.icon-letter');
-        check('英文名称转大写首字母', gh && gh.textContent.trim() === 'G', gh && gh.textContent);
+        check('不再渲染字母块', !card.querySelector('.icon-letter'));
+        check('老 letter 设置回落为自动档（渲染站点图标）', !!card.querySelector('img.icon-favicon'));
+        const group = doc.getElementById('iconModeGroup');
+        check('设置面板里没有「字母块」按钮', group.querySelectorAll('button[data-icon-mode]').length === 2,
+            Array.from(group.querySelectorAll('button')).map((b) => b.dataset.iconMode).join(','));
+        check('回落档位在按钮上高亮为「自动」',
+            group.querySelector('button[data-icon-mode="auto"]').classList.contains('active'));
         window.close();
     }
 
     // ---------- 6. 文件夹图标不受档位影响 ----------
     {
-        const window = boot({ seed: SEED, settings: JSON.stringify({ iconMode: 'letter' }) });
+        const window = boot({ seed: SEED, settings: JSON.stringify({ iconMode: 'manual' }) });
         await wait(300);
         const folder = cardById(window, 'f1');
         check('文件夹仍是 fa-folder', /fas fa-folder/.test(folder.querySelector('i.url-icon').className));
-        check('文件夹不显示字母块', !folder.querySelector('.icon-letter'));
+        check('文件夹不渲染站点图标', !folder.querySelector('img.icon-favicon'));
         window.close();
     }
 
@@ -195,7 +196,7 @@ function cardById(window, id) {
 
     // ---------- 8. 手动覆盖层：右键「选择图标」→ 内置图标 ----------
     {
-        const window = boot({ seed: SEED, settings: JSON.stringify({ iconMode: 'letter' }) });
+        const window = boot({ seed: SEED, settings: JSON.stringify({ iconMode: 'auto' }) });
         await wait(300);
         const doc = window.document;
         const card = cardById(window, 'b1');
@@ -221,7 +222,8 @@ function cardById(window, id) {
             !!(stored && stored.b1 && stored.b1.type === 'fa' && /^fas fa-/.test(stored.b1.value)),
             JSON.stringify(stored));
         const after = cardById(window, 'b1');
-        check('手动图标覆盖字母块档', !!after.querySelector('i.url-icon') && !after.querySelector('.icon-letter'),
+        check('手动图标优先于自动档（不再请求站点图标）',
+            !!after.querySelector('i.url-icon') && !after.querySelector('img.icon-favicon'),
             after.querySelector('i.url-icon') && after.querySelector('i.url-icon').className);
         check('选择后弹窗关闭', !doc.querySelector('.icon-picker-modal'));
         window.close();
@@ -258,21 +260,22 @@ function cardById(window, id) {
         window.close();
     }
 
-    // ---------- 10. 设置面板三档按钮 ----------
+    // ---------- 10. 设置面板两档按钮 ----------
     {
         const window = boot({ seed: SEED });
         await wait(300);
         const doc = window.document;
         const group = doc.getElementById('iconModeGroup');
-        check('设置面板有图标三档按钮', !!group && group.querySelectorAll('button[data-icon-mode]').length === 3);
-        const letterBtn = () => group.querySelector('button[data-icon-mode="letter"]');
+        check('设置面板只有自动 / 手选两档', !!group && group.querySelectorAll('button[data-icon-mode]').length === 2,
+            group ? Array.from(group.querySelectorAll('button')).map((b) => b.dataset.iconMode).join(',') : 'no group');
+        const manualBtn = () => group.querySelector('button[data-icon-mode="manual"]');
         const autoBtn = () => group.querySelector('button[data-icon-mode="auto"]');
-        letterBtn().click();
+        manualBtn().click();
         await wait(250);
         const saved = JSON.parse(window.localStorage.getItem('nav_settings') || '{}');
-        check('切换档位写入 nav_settings.iconMode', saved.iconMode === 'letter', JSON.stringify(saved));
-        check('切换后立即重渲染为字母块', !!cardById(window, 'b1').querySelector('.icon-letter'));
-        check('切换后按钮高亮跟随', letterBtn().classList.contains('active'));
+        check('切换档位写入 nav_settings.iconMode', saved.iconMode === 'manual', JSON.stringify(saved));
+        check('切到手动档后不再渲染站点图标', !cardById(window, 'b1').querySelector('img.icon-favicon'));
+        check('切换后按钮高亮跟随', manualBtn().classList.contains('active'));
         check('其他档位按钮不高亮', !autoBtn().classList.contains('active'));
         window.close();
     }

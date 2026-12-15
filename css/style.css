@@ -366,20 +366,6 @@ body {
 .icon-favicon.icon-favicon-ready {
     opacity: 1;
 }
-/* 字母块（无站点图标时的极简模式） */
-.icon-letter {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    font-size: 0.85rem;
-    font-weight: 700;
-    line-height: 1;
-    color: #fff;
-    border-radius: 6px;
-    background: hsl(var(--icon-hue, 210), 65%, 45%);
-}
 .url-name {
     font-size: 1.5rem;
     font-weight: 500;

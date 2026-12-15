@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-193%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-195%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：193 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：195 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -57,12 +57,11 @@
 
 ### 卡片图标
 
-三档随时切换，设置面板里一键生效，右键单张卡片可单独指定：
+两档随时切换，设置面板里一键生效，右键单张卡片可单独指定：
 
 - **自动（默认）**：读取 Chrome 本机图标缓存里的真实站点图标；取不到、加载失败、或是 Chrome 统一返回的那张灰色默认地球图时，回退到按名称哈希分配的内置 FontAwesome 图标，不会让一排卡片长得一模一样。
 - **手选**：只用手动指定的图标 + 内置图标池，不请求站点图标，风格统一。
-- **字母块**：一律显示首字母方块（中文取首字、英文取大写），色相由名称哈希决定，同一站点颜色恒定。
-- **手动覆盖层**：右键卡片 →「选择图标」，可从 104 个内置图标里挑一个，或改用该站点自己的图标，也可「恢复自动」。手动指定的图标在三档里都优先。
+- **手动覆盖层**：右键卡片 →「选择图标」，可从 104 个内置图标里挑一个，或改用该站点自己的图标，也可「恢复自动」。手动指定的图标在两档里都优先。
 - 文件夹图标固定为黄色文件夹，不受档位影响。
 - 站点图标先隐形、确认不是默认地球图后再显示，避免一批灰地球闪一下；换掉之后还会后台复查一次，真图标抓到了自动换回来。
 
@@ -76,9 +75,9 @@
 - **搜索引擎兜底**：下拉最后一行固定为「用百度搜索『关键词』」，本地没命中也能一键往外搜。
 - **引擎切换**：点搜索按钮旁的图标可切到百度 / 谷歌 / 必应 / 微信 / 头条 / 360 网页搜索。
 - **外观可调**：每行列数（8–16，按容器实际宽度计算，任意分辨率都生效）、卡片字号、奇偶行配色、透明度、行列间距。
-- **主题三档**：深色（默认）/ 亮色 / 跟随系统。亮色档有独立的浅色卡片交替底色（`lightOddColor` / `lightEvenColor`），切换主题不会把深色那套自选色冲掉；跟随系统会监听 `prefers-color-scheme` 实时切换。
+- **主题两档**：深色（默认）/ 亮色。亮色档有独立的浅色卡片交替底色（`lightOddColor` / `lightEvenColor`），切换主题不会把深色那套自选色冲掉。设置面板里「界面主题」与「卡片图标」并排放在同一行，两项都不用滚屏。
 - **背景图**：支持 jpg / png / gif / webp，上限 2MB，可一键恢复默认星空。
-- **中英双语**：zh / en 各 182 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
+- **中英双语**：zh / en 各 213 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
 
 ### 多选与撤销
 
@@ -157,7 +156,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 快捷键 | `commands` 三条 + `background.js`（service worker）转发；`chrome.tabs` API 控制前后台与窗口 |
 | 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置） |
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
-| 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
+| 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体 |
 | 拖拽 | Sortable.js 1.15.0（MIT，本地引用）；非手动排序档自动 `disabled` |
 | 拼音 | `js/pinyin.js`：拼音边界表取自 AOSP HanziToPinyin（Apache-2.0），经 tiny-pinyin v1.3.2（MIT）整理；运行时只做 `Intl.Collator('zh-CN')` 二分，不加载整本字典 |
 | 主题 | `data-theme` + CSS 变量，`auto` 档监听 `prefers-color-scheme` 实时切换；卡片顺序始终是存储顺序（拖拽决定），不做自动排序 |
@@ -201,7 +200,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 193 项断言，纯 jsdom，无需浏览器
+npm test         # 195 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -212,9 +211,9 @@ npm test         # 193 项断言，纯 jsdom，无需浏览器
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加 / 文件夹模式切换与校验时机 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
-| `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判 |
+| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
-| `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题三档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
+| `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档与 `auto` 回落、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
 
 ### 发版
 
@@ -248,6 +247,16 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.2（2026-12-15）
+
+按需求继续**做减法**：砍掉两档冗余选项，并把两个相关设置并排。
+
+- **卡片图标只剩两档**：删掉「字母块」档——设置里不再有该按钮，`buildLetterIconHtml` / `getLetterOf` / `getHueOf` 与 `.icon-letter` 样式一并删净，自动档首屏也不再判断要不要预热图标签名（永远预热）
+- **界面主题只剩两档**：删掉「跟随系统」——不再挂 `prefers-color-scheme` 监听，`getThemeMode()` / `resolveTheme()` 收敛为 dark | light 二选一
+- **老存档静默归位**：`getSettings()` 读到历史值 `iconMode: 'letter'` / `theme: 'auto'` 时分别回落 `auto` / `dark`，不会出现「按钮一个都不亮」的悬浮状态
+- **设置面板重排**：`界面主题` 与 `卡片图标` 合成一个 `.settings-row.align-stretch`，两列等宽、主题在左图标在右，原先夹在中间的 `hr` 去掉，说明文字各自贴在自己按钮下方
+- **测试**：`tests/icons.js` 里字母块断言改写为「字母块已下线 + 老设置回落自动档」，设置面板由三档断言改为两档；`tests/p1p2.js` 主题断言由 3 档改 2 档并新增 `auto` 回落断言，总数 193 → 195 全绿
 
 ### v0.4.1（2026-12-15）
 
