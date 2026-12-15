@@ -363,7 +363,7 @@ const LANG_DATA = {
         webdavTest: 'Test',
         webdavUsernamePlaceholder: 'Username (email)',
         webdavPasswordPlaceholder: 'App password',
-        webdavNote: '📁 Nutstore (Jianguoyun) WebDAV only — other services are not supported · Dir: Lingdong · Server: dav.jianguoyun.com/dav/',
+        webdavNote: '📁 Nutstore (Jianguoyun) WebDAV only · Dir: Lingdong · Server: dav.jianguoyun.com/dav/',
         webdavMsgDirReady: '✅ Backup directory ready',
         webdavMsgDirWarning: '⚠️ May have no write permission, please check',
         webdavMsgMissingConfig: '⚠️ Please fill in complete WebDAV configuration (Username, App Password)',

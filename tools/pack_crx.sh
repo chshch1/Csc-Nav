@@ -72,6 +72,8 @@ if [ ! -f "$KEY" ]; then
 fi
 
 mv -f "$WORK/Csc-Nav.crx" "$DIST/$NAME.crx"
+# 先删旧 zip：zip -r 是追加更新，不清空的话重复打包会把历史版本的文件留在包里
+rm -f "$DIST/$NAME.zip"
 ( cd "$STAGE" && zip -qr "$DIST/$NAME.zip" . )
 
 ID="$(python3 - "$KEY" <<'PY'

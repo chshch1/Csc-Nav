@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-303%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-308%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，用 `chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。镜像范围是 `bookList` / `nav_settings` / 背景设置 / `icon_map` / `manual_icon_map` 五项；**WebDAV 账号与应用密码、搜索历史、自动备份日期只在 `localStorage`，不进镜像**（凭据不外扩，代价是清缓存后需要重填一次）。
-- **可回归**：303 项断言（27 项静态检查 + 276 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
+- **可回归**：308 项断言（32 项静态检查 + 276 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）重写而成，本仓库自 v0.1.0 起独立起版。
 
@@ -148,7 +148,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 │   └── sortable.min.js       Sortable.js 1.15.0（MIT）
 ├── fonts/                    Font Awesome 字重（solid / brands）
 ├── icons/                    16 / 32 / 48 / 128 扩展图标
-├── images/bg.jpg             默认背景图
+├── images/bg.webp            默认背景图（WebP，质量 82）
 ├── _locales/                 扩展名称与描述（zh_CN / en）
 ├── tools/pack_crx.sh         一键打包 crx + zip
 ├── tests/
@@ -229,7 +229,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 ```bash
 npm ci           # 严格按 package-lock.json 装依赖（只有 jsdom 与 eslint，不是运行时依赖）
 npm run lint     # ESLint：未定义变量、重复声明、不可达代码、写了没用的变量
-npm test         # 303 项断言，无需浏览器
+npm test         # 308 项断言，无需浏览器
 npm run verify   # lint + test 一起跑
 ```
 
@@ -237,7 +237,7 @@ npm run verify   # lint + test 一起跑
 | :--- | :--- |
 | `tests/harness.js` | 公共脚手架：`createSuite()` 统一计数 / 失败退出 / 汇总，`mountPage()` 起 jsdom + `chrome` 桩 + 种子数据 |
 | `tests/r2-fixes.js` | 损坏原文可重复另存并按份数清理、写成功复位损坏标记、自动备份失败冷却与计数、坚果云提示文案 |
-| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、页面脚本文件都存在、`sanitize.js` 先于 `main.js`、亮色档选择器覆盖、图标库不限高与按钮居中、WebDAV 行不换行、`popup.html` 无硬编码版本号、设置面板内容区独立滚动、`popup` 复用同一份语言包、`manifest` 最低 Chrome 版本 |
+| `tests/check-static.js` | 版本号单一来源、中英文案键对齐无冗余无缺失、页面脚本文件都存在、`sanitize.js` 先于 `main.js`、亮色档选择器覆盖、图标库不限高与按钮居中、WebDAV 行不换行、`popup.html` 无硬编码版本号、设置面板内容区独立滚动、`popup` 复用同一份语言包、`manifest` 最低 Chrome 版本、图标池类名在裁剪后的 FA 子集里齐全、默认背景统一 WebP |
 | `tests/p0-data.js` | `sanitizeItems` 的 URL 白名单、文件夹父子防环（互指、自指、孤儿父级）、重复 id、`schemaVersion` 载荷与 0/1/2 三代迁移 |
 | `tests/core.js` | 卡片增删改查、文件夹导航、右键菜单、拖拽、落盘 |
 | `tests/popup-mirror.js` | 工具栏弹窗统计、`chrome.storage.local` 镜像回填 |

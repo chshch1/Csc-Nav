@@ -979,7 +979,7 @@ function updateDeleteConfirmMessage() {
 
     function applyBackground() {
         const bgSettings = getBgSettings();
-        document.body.style.backgroundImage = bgSettings.bgImage ? 'url("' + bgSettings.bgImage + '")' : "url('images/bg.jpg')";
+        document.body.style.backgroundImage = bgSettings.bgImage ? 'url("' + bgSettings.bgImage + '")' : "url('images/bg.webp')";
         document.body.style.backgroundSize = "cover";
         document.body.style.backgroundPosition = "center";
         document.body.style.backgroundRepeat = "no-repeat";

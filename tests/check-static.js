@@ -134,4 +134,29 @@ check('popup.html 先加载 lang.js 再加载 popup.js',
 check('manifest 声明最低 Chrome 版本 104（favicon 权限）',
     parseInt(manifest.minimum_chrome_version, 10) >= 104, String(manifest.minimum_chrome_version));
 
+// ---------- 7. 图标与默认背景：类名必须都在裁剪过的 FA 子集里 ----------
+const faCss = read('css/all.min.css');
+const poolBlock = (mainJs.match(/const ICON_POOL = \[([\s\S]*?)\];/) || ['', ''])[1];
+const poolIcons = Array.from(poolBlock.matchAll(/"(?:fas|fab) (fa-[a-z0-9-]+)"/g)).map((m) => m[1]);
+const poolMissing = poolIcons.filter((c) => faCss.indexOf('.' + c + ':before') === -1);
+check('图标池 104 个类都在 css/all.min.css 里定义（裁剪后不会缺图）',
+    poolIcons.length === 104 && poolMissing.length === 0,
+    '池子 ' + poolIcons.length + ' 个，缺 ' + JSON.stringify(poolMissing));
+
+const htmlIcons = new Set();
+[read('index.html'), read('popup.html'), styleCss].forEach((text) => {
+    Array.from(text.matchAll(/\bfa-([a-z0-9-]+)\b/g)).forEach((m) => htmlIcons.add(m[1]));
+});
+const skipNames = new Set(['solid', 'regular', 'brands', '2x', 'lg', 'fw', 'ul', 'li', 'spin', 'pulse',
+    'border', 'fixed-width', 'inverse', 'stack']);
+const htmlMissing = Array.from(htmlIcons).filter((c) => !skipNames.has(c) && faCss.indexOf('.fa-' + c + ':before') === -1);
+check('页面与样式里用到的图标类也都还定义着', htmlMissing.length === 0, JSON.stringify(htmlMissing));
+
+check('FA 兼容别名 @font-face 已清掉（只剩 6 Free / 6 Brands 两套）',
+    faCss.split('@font-face').length - 1 === 2, String(faCss.split('@font-face').length - 1));
+
+const bgRefs = (read('css/style.css') + mainJs).match(/bg\.(jpg|webp)/g) || [];
+check('默认背景统一指向 WebP', bgRefs.length > 0 && bgRefs.every((r) => r === 'bg.webp'), JSON.stringify(bgRefs));
+check('images/bg.webp 确实存在', fs.existsSync(path.join(ROOT, 'images/bg.webp')));
+
 suite.exit();
