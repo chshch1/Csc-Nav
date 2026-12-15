@@ -4,7 +4,7 @@
   "private": true,
   "description": "灵动导航 · 书签管家 — Chrome MV3 新标签页导航扩展",
   "scripts": {
-    "test": "node tests/check-static.js && node tests/p0-data.js && node tests/core.js && node tests/popup-mirror.js && node tests/backdrop.js && node tests/modal-mode.js && node tests/fixes.js && node tests/icons.js && node tests/p0.js && node tests/p1p2.js && node tests/r1-fixes.js",
+    "test": "node tests/check-static.js && node tests/p0-data.js && node tests/core.js && node tests/popup-mirror.js && node tests/backdrop.js && node tests/modal-mode.js && node tests/fixes.js && node tests/icons.js && node tests/p0.js && node tests/p1p2.js && node tests/r1-fixes.js && node tests/r2-fixes.js",
     "pack": "./tools/pack_crx.sh",
     "lint": "eslint js/ tests/",
     "verify": "npm run lint && npm test"

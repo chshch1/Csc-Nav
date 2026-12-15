@@ -722,7 +722,7 @@ function syncIconMapWithItems(items) {
 
     function normalizeParentId(item) {
         const result = { ...item };
-        if (result.parentId && result.parentId !== '' && result.parentId !== null) {
+        if (result.parentId !== undefined && result.parentId !== null && result.parentId !== '') {
             result.parentId = String(result.parentId);
         } else {
             delete result.parentId;
@@ -1129,7 +1129,23 @@ function updateDeleteConfirmMessage() {
     }
 
     // ==================== 数据操作 ====================
+    // 损坏原文另存：只保留最近几份，否则每损坏一次就往 localStorage 里压一份、永远不删
+    const CORRUPT_BACKUP_PREFIX = 'bookList_corrupt_';
+    const CORRUPT_BACKUP_KEEP = 3;
     let corruptedBackupKey = '';
+
+    function pruneCorruptBackups() {
+        try {
+            const keys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.indexOf(CORRUPT_BACKUP_PREFIX) === 0) keys.push(k);
+            }
+            // 后缀是 Date.now()，字典序即时间序，删最旧的
+            keys.sort();
+            for (let j = 0; j < keys.length - CORRUPT_BACKUP_KEEP; j++) localStorage.removeItem(keys[j]);
+        } catch (e) {}
+    }
 
     function getList() {
         const data = localStorage.getItem(STORAGE_KEY);
@@ -1146,8 +1162,9 @@ function updateDeleteConfirmMessage() {
             // 先把原文另存一份，保证事后还能人工抢救。
             if (!corruptedBackupKey) {
                 try {
-                    corruptedBackupKey = 'bookList_corrupt_' + Date.now();
+                    corruptedBackupKey = CORRUPT_BACKUP_PREFIX + Date.now();
                     localStorage.setItem(corruptedBackupKey, data);
+                    pruneCorruptBackups();
                     console.warn('已备份损坏的书签原文到', corruptedBackupKey);
                 } catch (err) {
                     corruptedBackupKey = '（备份失败：' + err.message + '）';
@@ -1161,6 +1178,8 @@ function updateDeleteConfirmMessage() {
         try {
             const cleanData = arr.map(item => normalizeParentId(item));
             localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanData));
+            // 写成功说明数据已经正常：复位损坏标记，否则以后再损坏就再也不会另存原文了
+            if (corruptedBackupKey) corruptedBackupKey = '';
             // 同步一份到扩展存储，浏览器清缓存后可自动找回
             mirrorSet(STORAGE_KEY, cleanData, true);
             return true;
@@ -3438,6 +3457,9 @@ function clearStatsCloseTimer() {
 
     // 所有 WebDAV 请求都带超时，避免坚果云无响应时 UI 永远卡在「⏳ 正在上传」
     const WEBDAV_TIMEOUT = 20000;
+    // 书签上千条时备份包会到 1MB 以上，慢网下 20 秒不够，按体积放宽
+    const WEBDAV_TIMEOUT_LARGE = 60000;
+    const WEBDAV_LARGE_BYTES = 1024 * 1024;
 
     function fetchWithTimeout(url, options, timeoutMs) {
         const controller = new AbortController();
@@ -3486,11 +3508,12 @@ function clearStatsCloseTimer() {
         const targetDir = dirPath || APP_CONFIG.BACKUP_DIR;
         const fileUrl = APP_CONFIG.WEBDAV_SERVER + targetDir + filename;
         // 坚果云对「首次创建 + 写入」有时要求分两步，404 时先建空文件再写
+        const putTimeout = data.length > WEBDAV_LARGE_BYTES ? WEBDAV_TIMEOUT_LARGE : WEBDAV_TIMEOUT;
         const put = (contentType, body) => fetchWithTimeout(fileUrl, {
             method: 'PUT',
             headers: Object.assign({ 'Authorization': auth }, contentType ? { 'Content-Type': contentType } : {}),
             body: body
-        });
+        }, putTimeout);
         try {
             await ensureDirectory(username, password, targetDir);
             const response = await put('application/json', data);
@@ -4789,6 +4812,36 @@ function getTodayDateStr() {
            String(now.getDate()).padStart(2, '0');
 }
 
+// 自动备份失败后别每次开新标签页都重试刷日志：冷却 6 小时，连续失败后转静默
+const AUTO_BACKUP_FAIL_KEY = 'auto_backup_fail_state';
+const AUTO_BACKUP_RETRY_GAP = 6 * 60 * 60 * 1000;
+const AUTO_BACKUP_QUIET_AFTER = 3;
+
+function getAutoBackupFailState() {
+    try {
+        const raw = localStorage.getItem(AUTO_BACKUP_FAIL_KEY);
+        const state = raw ? JSON.parse(raw) : null;
+        return state && typeof state.ts === 'number' ? state : { ts: 0, count: 0 };
+    } catch (e) {
+        return { ts: 0, count: 0 };
+    }
+}
+
+function recordAutoBackupFailure() {
+    const prev = getAutoBackupFailState();
+    const count = (prev.count || 0) + 1;
+    try {
+        localStorage.setItem(AUTO_BACKUP_FAIL_KEY, JSON.stringify({ ts: Date.now(), count: count }));
+    } catch (e) {}
+    return count;
+}
+
+function clearAutoBackupFailure() {
+    try {
+        localStorage.removeItem(AUTO_BACKUP_FAIL_KEY);
+    } catch (e) {}
+}
+
 function getLastAutoBackupDate() {
     try {
         return localStorage.getItem(AUTO_BACKUP_KEY) || '';
@@ -4814,6 +4867,13 @@ async function checkAndPerformAutoBackup() {
         return;
     }
 
+    const failState = getAutoBackupFailState();
+    if (failState.ts && Date.now() - failState.ts < AUTO_BACKUP_RETRY_GAP) {
+        const waitMin = Math.ceil((AUTO_BACKUP_RETRY_GAP - (Date.now() - failState.ts)) / 60000);
+        console.debug('⏳ 上次自动备份失败，' + waitMin + ' 分钟后再试');
+        return;
+    }
+
     const config = getWebdavConfig();
     const { username, password } = config;
     if (!username || !password) {
@@ -4833,11 +4893,16 @@ async function checkAndPerformAutoBackup() {
         const result = await performAutoBackup(username, password, list);
         if (result.success) {
             recordAutoBackupToday();
+            clearAutoBackupFailure();
             console.info('✅ 每日自动备份成功！已备份 ' + list.length + ' 个项目');
         } else {
-            console.warn('⚠️ 每日自动备份失败:', result.message);
+            const fails = recordAutoBackupFailure();
+            // 连续失败多次多半是配置或服务端问题，再刷 warn 只是噪音
+            const log = fails > AUTO_BACKUP_QUIET_AFTER ? console.debug : console.warn;
+            log('⚠️ 每日自动备份失败（连续第 ' + fails + ' 次）:', result.message);
         }
     } catch (e) {
+        recordAutoBackupFailure();
         console.error('❌ 每日自动备份异常:', e);
     }
 }
