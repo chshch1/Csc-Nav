@@ -340,11 +340,16 @@ function cardById(window, id) {
         window.close();
     }
 
-    // ---------- 12. 图标库去重：已被别的卡片选走的图标不进库，释放后回到库里 ----------
+    // ---------- 12. 图标库：被占用的图标高亮显示，点一下释放并接管；「全部恢复」清空所有自定义 ----------
     {
         const window = boot({ seed: SEED });
         await wait(350);
         const doc = window.document;
+        const getManual = () => JSON.parse(window.localStorage.getItem('manual_icon_map') || '{}');
+        const lastToast = () => {
+            const all = doc.querySelectorAll('.toast');
+            return all.length ? all[all.length - 1].textContent : '';
+        };
         const openPicker = async (id) => {
             cardById(window, id).dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
             await wait(120);
@@ -353,54 +358,51 @@ function cardById(window, id) {
             await wait(220);
             return doc.querySelector('.icon-picker-modal');
         };
-        const closePicker = () => {
-            const c = doc.querySelector('#iconPickClose');
-            if (c) c.click();
-        };
 
         let picker = await openPicker('b1');
-        const tiles = picker.querySelectorAll('.icon-picker-item');
-        check('无手动图标时图标库完整（104 个）', tiles.length === 104, String(tiles.length));
-        check('没人占用时不显示「已用图标已隐藏」提示',
-            picker.querySelector('#iconPickUsedNote').hidden !== false);
+        let tiles = picker.querySelectorAll('.icon-picker-item');
+        check('图标库完整 104 个', tiles.length === 104, String(tiles.length));
+        check('没人占用时没有高亮项', picker.querySelectorAll('.icon-picker-item.in-use').length === 0);
         const pickedCls = tiles[0].dataset.iconClass;
         tiles[0].click();
-        await wait(280);
-        check('点选后写入手动层', JSON.parse(window.localStorage.getItem('manual_icon_map') || '{}').b1.value === pickedCls);
-
-        picker = await openPicker('b2');
-        const b2Tiles = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
-        check('被 b1 选走的图标不再出现在 b2 的库里', b2Tiles.indexOf(pickedCls) === -1, pickedCls);
-        check('b2 的库少一个图标（104 → 103）', b2Tiles.length === 103, String(b2Tiles.length));
-        const note = picker.querySelector('#iconPickUsedNote');
-        check('弹出提示说明有图标被占用', note.hidden === false && /1/.test(note.textContent), note.textContent.trim().slice(0, 40));
-        check('提示里带占用图标的归属（悬停可看）', /·/.test(note.getAttribute('title') || ''), note.getAttribute('title'));
-        closePicker();
-        await wait(150);
-
-        picker = await openPicker('b1');
-        const selfTile = picker.querySelector('.icon-picker-item[data-icon-class="' + pickedCls + '"]');
-        check('自己当前用的图标仍在库里（方便看到当前选择）', !!selfTile, pickedCls);
-        check('自己那个图标带 active 高亮', !!(selfTile && selfTile.classList.contains('active')));
-        closePicker();
-        await wait(150);
-
-        // 释放：b1 恢复自动 → 图标回到库
-        picker = await openPicker('b1');
-        picker.querySelector('#iconPickReset').click();
         await wait(300);
-        check('恢复自动后手动层被清空',
-            JSON.parse(window.localStorage.getItem('manual_icon_map') || '{}').b1 === undefined);
+        check('点选后写入手动层', getManual().b1 && getManual().b1.value === pickedCls, pickedCls);
+
         picker = await openPicker('b2');
-        const afterTiles = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
-        check('释放后图标回到库里', afterTiles.indexOf(pickedCls) > -1, pickedCls);
-        check('释放后库恢复 104 个', afterTiles.length === 104, String(afterTiles.length));
-        check('释放后提示消失', picker.querySelector('#iconPickUsedNote').hidden !== false);
-        closePicker();
+        const allTiles = Array.from(picker.querySelectorAll('.icon-picker-item'));
+        check('被别的卡片占用的图标仍显示在库里（104 个，不再隐藏）', allTiles.length === 104, String(allTiles.length));
+        const inUseTiles = picker.querySelectorAll('.icon-picker-item.in-use');
+        check('被占用的那个图标带 in-use 高亮', inUseTiles.length === 1, String(inUseTiles.length));
+        const inUse = inUseTiles[0];
+        check('高亮项就是被占用的那个图标', !!inUse && inUse.dataset.iconClass === pickedCls, inUse && inUse.dataset.iconClass);
+        check('高亮项的 title 写明归属卡片', !!inUse && /百度一下/.test(inUse.title || ''), inUse && inUse.title);
+        check('没有「已隐藏」提示条了', !picker.querySelector('#iconPickUsedNote'));
+
+        const resetAllBtn = picker.querySelector('#iconPickResetAll');
+        check('动作行有「全部恢复」按钮', !!resetAllBtn && /全部恢复|Reset all/.test(resetAllBtn.textContent), resetAllBtn && resetAllBtn.textContent);
+
+        // 点高亮图标 → 原卡片释放（回自动）+ 当前卡片接管
+        inUse.click();
+        await wait(350);
+        check('点高亮图标后原卡片的手动图标被释放', getManual().b1 === undefined, JSON.stringify(getManual()));
+        check('点高亮图标后当前卡片接管该图标', getManual().b2 && getManual().b2.value === pickedCls, JSON.stringify(getManual().b2));
+        check('提示里说明是从哪张卡释放的', /释放|Released/.test(lastToast()), lastToast().slice(0, 40));
+
+        // 再给 b1 手动指定一个，然后「全部恢复」应把整层清空
+        picker = await openPicker('b1');
+        picker.querySelectorAll('.icon-picker-item')[1].click();
+        await wait(300);
+        check('手动层现在有两张卡片', Object.keys(getManual()).length === 2, JSON.stringify(Object.keys(getManual())));
+        picker = await openPicker('b2');
+        picker.querySelector('#iconPickResetAll').click();
+        await wait(350);
+        check('「全部恢复」把整层手动图标清空', Object.keys(getManual()).length === 0, JSON.stringify(getManual()));
+        check('「全部恢复」给出提示', /自定义图标|icon/.test(lastToast()), lastToast().slice(0, 40));
+        check('「全部恢复」后选择器已关闭', !doc.querySelector('.icon-picker-modal'));
         window.close();
     }
 
-    // ---------- 13. 卡片被删后，它占的图标也算释放 ----------
+    // ---------- 13. 卡片被删后，它占的图标不再算占用（不高亮） ----------
     {
         const window = boot({ seed: SEED, manual: JSON.stringify({ gone: { type: 'fa', value: 'fas fa-rocket' } }) });
         await wait(350);
@@ -411,9 +413,11 @@ function cardById(window, id) {
             .find((b) => /选择图标|Pick icon/.test(b.textContent)).click();
         await wait(220);
         const picker = doc.querySelector('.icon-picker-modal');
-        const classes = Array.from(picker.querySelectorAll('.icon-picker-item')).map((b) => b.dataset.iconClass);
-        check('已删除卡片留下的图标孤儿不算占用', classes.indexOf('fas fa-rocket') > -1 && classes.length === 104,
-            String(classes.length));
+        const rocket = picker.querySelector('.icon-picker-item[data-icon-class="fas fa-rocket"]');
+        check('已删除卡片留下的图标不显示为「在用」', !!rocket && !rocket.classList.contains('in-use'),
+            rocket ? rocket.className : 'missing');
+        check('图标库仍是 104 个', picker.querySelectorAll('.icon-picker-item').length === 104,
+            String(picker.querySelectorAll('.icon-picker-item').length));
         window.close();
     }
 

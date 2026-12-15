@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.13',
+        version: EXT_VERSION || '0.4.14',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -54,7 +54,7 @@
             baidu: { name: 'Baidu', url: 'https://www.baidu.com/s?wd=' },
             google: { name: 'Google', url: 'https://www.google.com.hk/search?q=' },
             bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
-            wechat: { name: 'WeChat', url: 'https://weixin.sogou.com/weixin?type=2&query=' },
+            wechat: { name: 'WeChat', url: 'https://www.sogou.com/iweixin?tab=weixin_vertical&query=' },
             toutiao: { name: 'Toutiao', url: 'https://so.toutiao.com/search?dvpf=pc&keyword=' },
             qihu: { name: '360', url: 'https://www.so.com/s?q=' }
         }
@@ -2650,7 +2650,7 @@ function clearStatsCloseTimer() {
     }
 
     // ==================== 图标选择器 ====================
-    // 除当前卡片外，其他卡片已经手动占用的内置图标：cls -> 卡片名。
+    // 除当前卡片外，其他卡片已经手动占用的内置图标：cls -> { id, name }。
     // 只统计手动层：自动分配是哈希算的、数量还多，算进去会把图标库清空。
     function getManualIconUsageExcept(excludeId) {
         const used = new Map();
@@ -2661,7 +2661,7 @@ function clearStatsCloseTimer() {
             if (!alive.has(String(id))) return;          // 卡片已删，图标算释放
             if (String(id) === String(excludeId)) return; // 当前卡片自己那个继续显示
             if (!used.has(entry.value)) {
-                used.set(entry.value, (alive.get(String(id)) || {}).name || '');
+                used.set(entry.value, { id: String(id), name: (alive.get(String(id)) || {}).name || '' });
             }
         });
         return used;
@@ -2695,9 +2695,9 @@ function clearStatsCloseTimer() {
                 '<div class="icon-picker-actions">' +
                     '<button type="button" class="settings-action-btn" id="iconPickSite"' + (hasFavicon ? '' : ' disabled') + '>' + escapeHtml(t('iconUseSite')) + '</button>' +
                     '<button type="button" class="settings-action-btn" id="iconPickReset">' + escapeHtml(t('iconResetAuto')) + '</button>' +
+                    '<button type="button" class="settings-action-btn" id="iconPickResetAll">' + escapeHtml(t('iconResetAll')) + '</button>' +
                 '</div>' +
                 '<div class="icon-picker-hint">' + escapeHtml(t('iconPickHint')) + '</div>' +
-                '<div class="icon-picker-used" id="iconPickUsedNote" hidden></div>' +
                 '<div class="icon-picker-grid" role="group" aria-label="' + escapeHtml(t('pickIconTitle')) + '"></div>' +
             '</div>' +
             '<div class="modal-buttons">' +
@@ -2715,37 +2715,34 @@ function clearStatsCloseTimer() {
             else clearManualIcon(item.id);
             refreshList();
             close();
-            showMessage(message, false);
+            if (message) showMessage(message, false);
         };
 
         const grid = content.querySelector('.icon-picker-grid');
         const currentFa = (manual && manual.type === 'fa') ? manual.value : '';
-        // 已被别的卡片手动选走的图标不进库；当前这张卡自己那个留着，方便看到「我现在在哪」
+        // 已被别的卡片手动选走的图标照样显示，只是高亮成「在用」；点它就从那张卡释放过来
         const usedByOthers = getManualIconUsageExcept(item.id);
-        const pickable = ICON_POOL.filter(function(cls) {
-            return cls === currentFa || !usedByOthers.has(cls);
-        });
-        const usedNote = content.querySelector('#iconPickUsedNote');
-        if (usedByOthers.size > 0 && usedNote) {
-            usedNote.hidden = false;
-            usedNote.textContent = t('iconPickUsedHidden', { count: usedByOthers.size });
-            usedNote.title = Array.from(usedByOthers.keys())
-                .map(function(cls) { return cls.replace(/^fas\s+fa-/, '') + ' · ' + usedByOthers.get(cls); })
-                .join('\n');
-        }
-        pickable.forEach(function(cls) {
+        ICON_POOL.forEach(function(cls) {
+            const owner = usedByOthers.get(cls);
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'icon-picker-item';
             btn.dataset.iconClass = cls;
-            btn.title = cls.replace(/^fas\s+fa-/, '').replace(/^fa-/, '').replace(/-/g, ' ');
+            const iconName = cls.replace(/^fas\s+fa-/, '').replace(/^fa-/, '').replace(/-/g, ' ');
+            btn.title = owner ? t('iconPickInUseTip', { name: owner.name, icon: iconName }) : iconName;
             btn.setAttribute('aria-label', btn.title);
             if (cls === currentFa) btn.classList.add('active');
+            if (owner) btn.classList.add('in-use');
             const i = document.createElement('i');
             i.className = cls;
             btn.appendChild(i);
             btn.addEventListener('click', function() {
-                applyAndClose({ type: 'fa', value: cls }, t('msgIconUpdated'));
+                if (owner) {
+                    // 该图标原来归哪张卡，就把那张卡放回自动，本卡接管这个图标
+                    clearManualIcon(owner.id);
+                    showMessage(t('msgIconTakeover', { name: owner.name }), false);
+                }
+                applyAndClose({ type: 'fa', value: cls }, owner ? '' : t('msgIconUpdated'));
             });
             grid.appendChild(btn);
         });
@@ -2755,6 +2752,14 @@ function clearStatsCloseTimer() {
         });
         content.querySelector('#iconPickReset').addEventListener('click', function() {
             applyAndClose(null, t('msgIconReset'));
+        });
+        content.querySelector('#iconPickResetAll').addEventListener('click', function() {
+            const total = Object.keys(manualIconMap).length;
+            if (total === 0) { showMessage(t('msgIconResetNone'), false); close(); return; }
+            clearAllManualIcons();
+            refreshList();
+            close();
+            showMessage(t('msgIconResetAll', { count: total }), false);
         });
         content.querySelector('#iconPickClose').addEventListener('click', close);
         overlay.addEventListener('click', function(e) {

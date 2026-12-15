@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-225%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-229%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：225 项断言（19 项静态检查 + 206 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：229 项断言（19 项静态检查 + 210 项 jsdom）+ 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -202,7 +202,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 225 项断言，无需浏览器
+npm test         # 229 项断言，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -213,7 +213,7 @@ npm test         # 225 项断言，无需浏览器
 | `tests/backdrop.js` | 遮罩点击判定（弹窗内拖选文字不误关） |
 | `tests/modal-mode.js` | 添加弹窗校验时机、文件夹只能从「目录」进入 |
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
-| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库去重与释放归还、同 origin 站点图标去重 |
+| `tests/icons.js` | 图标两档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判、字母块档已下线、图标库「在用」高亮与点击接管、`全部恢复`、同 origin 站点图标去重 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键菜单项裁剪（无「新窗口」「在此新建」）、删除撤销、批量操作条、快捷键命令链路 |
 | `tests/p1p2.js` | 搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题两档与 `auto` 回落、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」，以及「排序功能已移除」的守护断言 |
 
@@ -249,6 +249,17 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.14（2026-12-15）
+
+图标库里「别人在用的」不再消失，改成看得见、点得动。
+
+- **不再隐藏**：以前被别的卡片手选的图标会从库里抽走，现在 104 个恒常显示，被占用的那格用琥珀色高亮 + 右上角小圆点标出，悬停写明「XX 正在用这个图标 · 点击释放并给这张卡用」
+- **一键释放**：点高亮格 = 原卡片回自动档 + 当前卡片接管这个图标，Toast 明说「已释放「XX」的图标」；不再有「图标凭空少了几个」的困惑
+- **新增「全部恢复」**：动作行三个按钮，点一下把整层手动图标（内置图标与 `favicon` 覆盖）全部清回自动，Toast 报个数；没有自定义图标时提示「没有需要恢复的」
+- **文案纠错**：原提示「或在右上角改用网站本身的图标」是错的——那个按钮在左上角且已改名为「站点图标」。现为「从下方挑一个内置图标，或点上方「站点图标」用网站本身的图标；琥珀色的是别的卡片在用的，点一下就释放过来」
+- **清理**：删掉 `#iconPickUsedNote` 提示条与 `.icon-picker-used` 样式、`iconPickUsedHidden` 文案
+- **测试**：`tests/icons.js` 第 12/13 节改写（高亮计数、归属 title、点击释放 + 接管、全部恢复清空），63 → 67 项；总数 225 → 229 全绿
 
 ### v0.4.13（2026-12-15）
 

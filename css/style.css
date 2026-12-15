@@ -1339,16 +1339,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
     font-size: 0.85rem;
     color: var(--card-folder-domain-color, #94a3b8);
 }
-.icon-picker-used {
-    margin: -4px 0 10px;
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    line-height: 1.45;
-    color: #fbbf24;
-    background: rgba(251, 191, 36, 0.12);
-    border: 1px solid rgba(251, 191, 36, 0.28);
-    border-radius: 8px;
-}
 .icon-picker-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
@@ -1384,6 +1374,28 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .icon-picker-item:focus-visible {
     outline: 2px solid #60a5fa;
     outline-offset: 2px;
+}
+/* 已被别的卡片手动占用的图标：照样显示，琥珀色标记，点一下就能释放过来 */
+.icon-picker-item.in-use {
+    position: relative;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.5);
+}
+.icon-picker-item.in-use::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #fbbf24;
+}
+.icon-picker-item.in-use:hover {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: #fbbf24;
+    color: #fcd34d;
 }
 
 /* ========== 亮色主题（设置里选「亮色」，或选「跟随系统」且系统为浅色） ==========
@@ -1567,10 +1579,16 @@ html[data-theme="light"] .icon-picker-item.active {
     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
     color: #1e40af;
 }
-html[data-theme="light"] .icon-picker-used {
+html[data-theme="light"] .icon-picker-item.in-use {
     color: #b45309;
-    background: rgba(251, 191, 36, 0.16);
-    border-color: rgba(180, 83, 9, 0.25);
+    background: rgba(251, 191, 36, 0.2);
+    border-color: rgba(180, 83, 9, 0.35);
+}
+html[data-theme="light"] .icon-picker-item.in-use::after { background: #b45309; }
+html[data-theme="light"] .icon-picker-item.in-use:hover {
+    color: #92400e;
+    background: rgba(251, 191, 36, 0.32);
+    border-color: #b45309;
 }
 /* 档位按钮允许换行，窄面板下别把标签挤成一条 */
 .settings-btn-group { flex-wrap: wrap; }

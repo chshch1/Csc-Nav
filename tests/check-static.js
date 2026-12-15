@@ -90,7 +90,7 @@ const lightCritical = [
     '.input-group input', '.input-group label', '.modal-content', '.settings-action-btn',
     '#folderSelect', 'input[type="range"]', '.color-item-single input[type="color"]',
     '.stats-float-toggle', '.stats-float-content', '.modal-btn', '.modal-btn.confirm-btn',
-    '.icon-picker-item', '.icon-picker-used'
+    '.icon-picker-item', '.icon-picker-item.in-use'
 ];
 const lightCss = styleCss;
 const uncovered = lightCritical.filter((sel) => {
