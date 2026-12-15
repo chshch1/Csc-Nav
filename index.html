@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/all.min.css">
     <script src="js/sortable.min.js"></script>
+    <script src="js/pinyin.js" defer></script>
     <script src="js/lang.js" defer></script>
     <script src="js/main.js" defer></script>
 </head>
@@ -25,11 +26,13 @@
         
         <div class="search-wrapper">
             <i class="fas fa-search search-icon"></i>
-            <input type="text" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholderLocal" autocomplete="off">
+            <input type="text" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholderLocal" autocomplete="off"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchSuggestions"
+                   aria-haspopup="listbox" aria-label="搜索">
             <button class="search-clear" id="searchClearBtn" aria-label="清除搜索"><i class="fas fa-times-circle"></i></button>
             <button id="searchBtn" class="search-btn" data-i18n-title="search"><i class="fas fa-arrow-right"></i></button>
             <!-- 搜索建议下拉容器 -->
-            <div id="searchSuggestions" class="search-suggestions"></div>
+            <div id="searchSuggestions" class="search-suggestions" role="listbox" aria-label="搜索建议"></div>
         </div>
         
         <div class="toolbar-buttons">
@@ -216,6 +219,33 @@
 
             <hr class="settings-divider">
 
+            <!-- 卡片排序方式 -->
+            <div class="settings-group">
+                <label><i class="fas fa-sort"></i> <span data-i18n="sortModeTitle">卡片排序</span></label>
+                <div class="settings-btn-group" id="sortModeGroup">
+                    <button type="button" class="settings-action-btn" data-sort-mode="manual" data-i18n="sortModeManual">手动</button>
+                    <button type="button" class="settings-action-btn" data-sort-mode="recent" data-i18n="sortModeRecent">最近使用</button>
+                    <button type="button" class="settings-action-btn" data-sort-mode="created" data-i18n="sortModeCreated">创建时间</button>
+                    <button type="button" class="settings-action-btn" data-sort-mode="name" data-i18n="sortModeName">名称</button>
+                </div>
+                <div class="settings-note" data-i18n="sortModeNote">手动 = 自己拖拽的顺序；其余档位按规则自动排列，此时拖拽会临时停用。</div>
+            </div>
+
+            <hr class="settings-divider">
+
+            <!-- 界面主题 -->
+            <div class="settings-group">
+                <label><i class="fas fa-moon"></i> <span data-i18n="themeTitle">界面主题</span></label>
+                <div class="settings-btn-group" id="themeGroup">
+                    <button type="button" class="settings-action-btn" data-theme-mode="dark" data-i18n="themeDark">深色</button>
+                    <button type="button" class="settings-action-btn" data-theme-mode="light" data-i18n="themeLight">亮色</button>
+                    <button type="button" class="settings-action-btn" data-theme-mode="auto" data-i18n="themeAuto">跟随系统</button>
+                </div>
+                <div class="settings-note" data-i18n="themeNote">亮色档使用浅色卡片与浅色面板；跟随系统会随操作系统深浅色自动切换。</div>
+            </div>
+
+            <hr class="settings-divider">
+
             <!-- 卡片图标显示方式 -->
             <div class="settings-group">
                 <label><i class="fas fa-icons"></i> <span data-i18n="iconModeTitle">卡片图标</span></label>
@@ -289,6 +319,9 @@
                     </button>
                     <button id="webdavRestoreBtn" class="settings-action-btn webdav-btn" data-i18n-title="webdavRestore">
                         <i class="fas fa-cloud-download-alt"></i> <span data-i18n="webdavRestore">恢复</span>
+                    </button>
+                    <button id="webdavVersionsBtn" class="settings-action-btn webdav-btn" data-i18n-title="webdavVersions">
+                        <i class="fas fa-clock-rotate-left"></i> <span data-i18n="webdavVersions">历史版本</span>
                     </button>
                 </div>
                 <div class="settings-note webdav-note" data-i18n="webdavNote">

@@ -22,6 +22,11 @@
     const DEFAULT_ROW_GAP = 23;
     const DEFAULT_COL_GAP = 12;
     const DEFAULT_FONT_SIZE = 1.5;
+    // 亮色主题下的默认卡片交替底色（与深色档分开存，切主题不会互相覆盖用户自选色）
+    const DEFAULT_LIGHT_ODD_COLOR = "#ffffff";
+    const DEFAULT_LIGHT_EVEN_COLOR = "#dbe7f5";
+    // 可选的排序档位：手动（拖拽）/ 最近使用 / 创建时间 / 名称
+    const SORT_MODES = ['manual', 'recent', 'created', 'name'];
     const MAX_HISTORY = 10;
 
     // 版本号唯一权威来源是 manifest.json：CI 用 tag 校准后，界面自动跟着变，不用再改代码
@@ -35,8 +40,8 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.3.0',
-        updateDate: '2026/12/14',
+        version: EXT_VERSION || '0.4.0',
+        updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
         MIN_CARD_WIDTH: 150,
@@ -44,6 +49,9 @@
         BACKUP_DIR: 'Lingdong/',
         BACKUP_FILE_NAME: 'lingdong_nav_backup.json',
         AUTO_BACKUP_FILE_NAME: 'lingdong_nav_auto_backup.json',
+        // 按时间归档的历史版本目录与保留份数
+        BACKUP_VERSIONS_DIR: 'Lingdong/versions/',
+        VERSION_KEEP: 5,
         SEARCH_ENGINES: {
             baidu: { name: 'Baidu', url: 'https://www.baidu.com/s?wd=' },
             google: { name: 'Google', url: 'https://www.google.com.hk/search?q=' },
@@ -877,7 +885,14 @@ function applyLanguage() {
             colGap: DEFAULT_COL_GAP,
             fontSize: DEFAULT_FONT_SIZE,
             // 卡片图标：auto = 站点图标优先 / manual = 只用内置或手动图标 / letter = 首字母块
-            iconMode: 'auto'
+            iconMode: 'auto',
+            // 卡片排序：manual = 拖拽顺序（默认）/ recent = 最近使用 / created = 创建时间 / name = 名称
+            sortMode: 'manual',
+            // 主题：dark 深色（默认）/ light 亮色 / auto 跟随系统
+            theme: 'dark',
+            // 亮色档的卡片交替底色，单独存一套，避免切主题时把用户自选色冲掉
+            lightOddColor: DEFAULT_LIGHT_ODD_COLOR,
+            lightEvenColor: DEFAULT_LIGHT_EVEN_COLOR
         };
         const saved = localStorage.getItem(SETTINGS_KEY);
         if (saved) {
@@ -929,14 +944,184 @@ function applyLanguage() {
         document.body.style.backgroundAttachment = "fixed";
     }
 
+    // ==================== 主题（深色 / 亮色 / 跟随系统） ====================
+    let systemThemeMedia = null;
+
+    function getThemeMode() {
+        const mode = getSettings().theme;
+        return (mode === 'light' || mode === 'auto') ? mode : 'dark';
+    }
+
+    function resolveTheme() {
+        if (getThemeMode() !== 'auto') return getThemeMode();
+        try {
+            if (typeof window !== 'undefined' && window.matchMedia) {
+                return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+            }
+        } catch (e) { /* 老环境没有 matchMedia，按深色处理 */ }
+        return 'dark';
+    }
+
+    function isLightTheme() {
+        return resolveTheme() === 'light';
+    }
+
+    function applyTheme() {
+        const resolved = resolveTheme();
+        try {
+            document.documentElement.setAttribute('data-theme', resolved);
+            if (document.body) document.body.classList.toggle('theme-light', resolved === 'light');
+        } catch (e) { /* 无 DOM 的测试环境忽略 */ }
+        // 跟随系统时，操作系统切换深浅色要立刻跟上（监听只挂一次）
+        if (getThemeMode() === 'auto' && !systemThemeMedia && typeof window !== 'undefined' && window.matchMedia) {
+            systemThemeMedia = window.matchMedia('(prefers-color-scheme: light)');
+            const onChange = function() { applyTheme(); applyRowColors(); };
+            if (systemThemeMedia.addEventListener) systemThemeMedia.addEventListener('change', onChange);
+            else if (systemThemeMedia.addListener) systemThemeMedia.addListener(onChange);
+        }
+        return resolved;
+    }
+
+    function updateThemeButtons() {
+        const mode = getThemeMode();
+        const group = document.getElementById('themeGroup');
+        if (!group) return;
+        group.querySelectorAll('button[data-theme-mode]').forEach(function(btn) {
+            btn.classList.toggle('active', btn.dataset.themeMode === mode);
+        });
+    }
+
+    // 当前主题对应的交替底色字段名：深色写 oddColor/evenColor，亮色写 lightOddColor/lightEvenColor
+    function colorFieldName(which) {
+        const isOdd = which === 'odd';
+        if (isLightTheme()) return isOdd ? 'lightOddColor' : 'lightEvenColor';
+        return isOdd ? 'oddColor' : 'evenColor';
+    }
+
+    function getActiveColor(which) {
+        const fallback = which === 'odd'
+            ? (isLightTheme() ? DEFAULT_LIGHT_ODD_COLOR : DEFAULT_ODD_COLOR)
+            : (isLightTheme() ? DEFAULT_LIGHT_EVEN_COLOR : DEFAULT_EVEN_COLOR);
+        return getSettings()[colorFieldName(which)] || fallback;
+    }
+
+    // ==================== 排序策略 ====================
+    function getSortMode() {
+        const mode = getSettings().sortMode;
+        return SORT_MODES.indexOf(mode) >= 0 ? mode : 'manual';
+    }
+
+    function compareByName(a, b) {
+        const locale = currentLang === 'zh' ? 'zh-Hans-CN' : 'en';
+        return String(a.name || '').localeCompare(String(b.name || ''), locale, { numeric: true, sensitivity: 'base' });
+    }
+
+    // 按当前档位排序：文件夹始终靠前，档位只决定同类型内部先后；manual 档原样返回
+    function sortItemsByMode(items) {
+        const mode = getSortMode();
+        if (mode === 'manual' || !Array.isArray(items)) return items;
+        const list = items.slice();
+        const byType = function(a, b) {
+            const av = isFolder(a) ? 0 : 1;
+            const bv = isFolder(b) ? 0 : 1;
+            return av - bv;
+        };
+        let cmp;
+        if (mode === 'name') {
+            cmp = compareByName;
+        } else if (mode === 'created') {
+            cmp = function(a, b) { return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0); };
+        } else {
+            // 最近使用：从新到旧，没使用记录的排最后
+            cmp = function(a, b) { return (Number(b.lastUsedAt) || 0) - (Number(a.lastUsedAt) || 0); };
+        }
+        return list.sort(function(a, b) {
+            return byType(a, b) || cmp(a, b) || compareByName(a, b);
+        });
+    }
+
+    function updateSortModeButtons() {
+        const mode = getSortMode();
+        const group = document.getElementById('sortModeGroup');
+        if (!group) return;
+        group.querySelectorAll('button[data-sort-mode]').forEach(function(btn) {
+            btn.classList.toggle('active', btn.dataset.sortMode === mode);
+        });
+    }
+
+    // 非手动档位下拖拽没有意义（拖完会被立刻重新排序），直接停用并给出提示样式
+    function updateSortableState() {
+        const manual = getSortMode() === 'manual';
+        const grid = document.getElementById('urlList');
+        if (grid) grid.classList.toggle('sort-locked', !manual);
+        if (sortable && typeof sortable.option === 'function') {
+            sortable.option('disabled', !manual);
+        }
+    }
+
+    // ==================== 时间戳 ====================
+    // 老数据没有 createdAt：按现有顺序补成递增时间，保证切到「创建时间」档位时顺序不乱跳
+    function backfillCreatedAt() {
+        const list = getList();
+        let changed = false;
+        const base = Date.now() - list.length * 1000;
+        list.forEach(function(item, idx) {
+            if (!item || typeof item !== 'object') return;
+            if (!item.createdAt) {
+                item.createdAt = base + idx * 1000;
+                changed = true;
+            }
+        });
+        if (changed) saveList(list);
+        return list;
+    }
+
+    // 打开卡片时记一笔使用时间，「最近使用」档位才有数据
+    function markItemUsed(itemId) {
+        if (itemId === undefined || itemId === null) return;
+        const list = getList();
+        const idx = list.findIndex(function(v) { return String(v.id) === String(itemId); });
+        if (idx === -1) return;
+        list[idx].lastUsedAt = Date.now();
+        saveList(list);
+    }
+
+    function openItem(item, where) {
+        if (!item || !item.url) return;
+        markItemUsed(item.id);
+        openUrlIn(item.url, where);
+    }
+
+    // 打开某个文件夹下一层的全部书签（后台标签页；只开一层，不递归）
+    function getFolderChildren(folderId, allItems) {
+        const list = allItems || getList();
+        return list.filter(function(v) { return String(v.parentId) === String(folderId); });
+    }
+
+    function openAllInFolder(folderId, where) {
+        const children = sortItemsByMode(getFolderChildren(folderId));
+        const targets = children.filter(function(child) { return !isFolder(child) && child.url; });
+        if (targets.length === 0) {
+            showMessage(t('msgFolderOpenAllEmpty'), true);
+            return 0;
+        }
+        targets.forEach(function(child) { openUrlIn(child.url, where || 'background'); });
+        showMessage(t('msgFolderOpenedAll', { count: targets.length }), false);
+        return targets.length;
+    }
+
     function applyAllSettings() {
         const settings = getSettings();
+        applyTheme();
         applyRowGapSetting(settings.rowGap);
         applyColGapSetting(settings.colGap);
         applyFontSizeSetting(settings.fontSize);
         applyMaxColumnsSetting(settings.maxColumns);
         applyRowColors();
         updateIconModeButtons();
+        updateSortModeButtons();
+        updateThemeButtons();
+        updateSortableState();
     }
 
     function applyMaxColumnsSetting(maxCol) {
@@ -1057,10 +1242,10 @@ function applyLanguage() {
             });
         }
         if (currentFolderId === null) {
-            return items.filter(item => !item.parentId);
+            return sortItemsByMode(items.filter(item => !item.parentId));
         }
         const targetId = String(currentFolderId);
-        return items.filter(item => String(item.parentId) === targetId);
+        return sortItemsByMode(items.filter(item => String(item.parentId) === targetId));
     }
 
     function getAllDescendantIds(parentId, allItems) {
@@ -1087,6 +1272,8 @@ function applyLanguage() {
     function addItem(item) {
         const list = getList();
         item.id = generateId();
+        // 创建时间戳：排序档位「创建时间」和排序稳定性都靠它
+        if (!item.createdAt) item.createdAt = Date.now();
         list.push(normalizeParentId(item));
         // 存储写失败（配额满 / 隐私模式）时返回 null，让调用方不要报“添加成功”
         return saveList(list) ? list : null;
@@ -1222,41 +1409,58 @@ function deleteItems(ids) {
         updateSearchPlaceholder();
     }
 
+    // 单条卡片的匹配得分：越小越靠前，null 表示不匹配
+    // 0 名称完全相同 / 1 名称前缀 / 2 拼音首字母前缀 / 3 名称包含 / 4 拼音首字母包含 / 5 域名或网址包含
+    function scoreItemForKeyword(item, kwLow) {
+        const name = item.name || '';
+        const nameLow = name.toLowerCase();
+        let initials = '';
+        try {
+            if (typeof CscPinyin !== 'undefined' && CscPinyin.initials) initials = CscPinyin.initials(name);
+        } catch (e) { initials = ''; }
+        const isAscii = /^[a-z0-9]+$/.test(kwLow);
+        if (nameLow === kwLow) return { score: 0, text: name };
+        if (nameLow.indexOf(kwLow) === 0) return { score: 1, text: name };
+        if (isAscii && initials && initials.indexOf(kwLow) === 0) return { score: 2, text: name };
+        if (nameLow.indexOf(kwLow) > -1) return { score: 3, text: name };
+        if (isAscii && initials && initials.indexOf(kwLow) > -1) return { score: 4, text: name };
+        const domainLow = (item.domain || '').toLowerCase();
+        const urlLow = (item.url || '').toLowerCase();
+        if (domainLow && domainLow.indexOf(kwLow) > -1) {
+            return { score: 5, text: item.domain, sub: name };
+        }
+        if (urlLow && urlLow.indexOf(kwLow) > -1) {
+            return { score: 5, text: item.url, sub: name };
+        }
+        return null;
+    }
+
     function getSuggestions(keyword, allItems) {
         if (!keyword || keyword.trim() === '') {
             return searchHistory.slice(0, 5).map(k => ({ type: 'history', text: k, sub: '' }));
         }
         const kw = keyword.trim().toLowerCase();
+        const list = allItems || [];
+        const folderLabel = '📁 ' + (currentLang === 'zh' ? '文件夹' : 'Folder');
+        const scored = [];
+        for (let idx = 0; idx < list.length; idx++) {
+            const item = list[idx];
+            const m = scoreItemForKeyword(item, kw);
+            if (!m) continue;
+            const sub = m.sub !== undefined ? m.sub : (isFolder(item) ? folderLabel : (item.domain || ''));
+            scored.push({ item: item, score: m.score, text: m.text, sub: sub, order: idx });
+        }
+        // 先按得分、再按原始顺序：同名或同分时保持页面上的既有顺序，结果可预测
+        scored.sort(function(a, b) { return a.score - b.score || a.order - b.order; });
+
         const matches = [];
         const seen = new Set();
-        for (let item of allItems) {
-            let matchedText = '';
-            let subText = '';
-            if (isFolder(item)) {
-                if (item.name.toLowerCase().includes(kw)) {
-                    matchedText = item.name;
-                    subText = '📁 ' + (currentLang === 'zh' ? '文件夹' : 'Folder');
-                }
-            } else {
-                const nameLow = item.name.toLowerCase();
-                const urlLow = item.url ? item.url.toLowerCase() : '';
-                const domainLow = item.domain ? item.domain.toLowerCase() : '';
-                if (nameLow.includes(kw)) {
-                    matchedText = item.name;
-                    subText = item.domain || '';
-                } else if (urlLow.includes(kw)) {
-                    matchedText = item.url;
-                    subText = item.name;
-                } else if (domainLow.includes(kw)) {
-                    matchedText = item.domain;
-                    subText = item.name;
-                }
-            }
-            if (matchedText && !seen.has(matchedText + subText)) {
-                seen.add(matchedText + subText);
-                matches.push({ type: 'card', text: matchedText, sub: subText, item: item });
-                if (matches.length >= 5) break;
-            }
+        for (let i = 0; i < scored.length && matches.length < 5; i++) {
+            const m = scored[i];
+            const key = m.text + '|' + m.sub;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            matches.push({ type: 'card', text: m.text, sub: m.sub, item: m.item, score: m.score });
         }
         if (matches.length < 5) {
             for (let h of searchHistory) {
@@ -1271,46 +1475,128 @@ function deleteItems(ids) {
     }
 
     // ==================== 建议下拉UI ====================
+    // 当前键盘高亮的建议项下标（-1 = 没有）
+    let suggestionActiveIndex = -1;
+
+    function getSuggestionEls() {
+        const container = document.getElementById('searchSuggestions');
+        if (!container) return [];
+        return Array.prototype.slice.call(container.querySelectorAll('.suggestion-item'));
+    }
+
+    // 下拉开合时同步 combobox 的 aria 状态，读屏能知道面板开了还是关了
+    function setSuggestionsExpanded(open) {
+        const input = document.getElementById('searchInput');
+        const container = document.getElementById('searchSuggestions');
+        if (input) {
+            input.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (!open) input.removeAttribute('aria-activedescendant');
+        }
+        if (container) container.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (!open) suggestionActiveIndex = -1;
+    }
+
+    function setActiveSuggestion(index) {
+        const els = getSuggestionEls();
+        if (!els.length) {
+            suggestionActiveIndex = -1;
+            return;
+        }
+        if (index < 0) index = els.length - 1;
+        if (index >= els.length) index = 0;
+        suggestionActiveIndex = index;
+        els.forEach(function(el, i) {
+            el.classList.toggle('active', i === index);
+            el.setAttribute('aria-selected', i === index ? 'true' : 'false');
+        });
+        const input = document.getElementById('searchInput');
+        if (input) input.setAttribute('aria-activedescendant', els[index].id);
+        if (els[index].scrollIntoView) els[index].scrollIntoView({ block: 'nearest' });
+    }
+
+    // 键盘回车 / 鼠标点选都走这里：优先调用行自己的动作
+    function activateSuggestion(index) {
+        const els = getSuggestionEls();
+        const el = els[index];
+        if (!el) return false;
+        if (typeof el._activate === 'function') {
+            el._activate();
+            return true;
+        }
+        return false;
+    }
+
+    function createSuggestionRow(opts) {
+        const div = document.createElement('div');
+        div.className = 'suggestion-item' + (opts.className ? ' ' + opts.className : '');
+        div.id = 'sugg-' + (opts.index || 0);
+        div.setAttribute('role', 'option');
+        div.setAttribute('aria-selected', 'false');
+        div.tabIndex = -1;
+        div.innerHTML = `
+            <span class="suggestion-icon"><i class="${opts.icon || 'fas fa-link'}"></i></span>
+            <span class="suggestion-text">${opts.textHtml}</span>
+            <span class="suggestion-sub">${escapeHtml(opts.sub || '')}</span>
+        `;
+        div._activate = opts.onActivate;
+        div.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+            opts.onActivate();
+        });
+        return div;
+    }
+
     function showSuggestions(suggestions) {
         const container = document.getElementById('searchSuggestions');
         if (!container) return;
         container.innerHTML = '';
+        const inputEl = document.getElementById('searchInput');
+        const keyword = inputEl ? inputEl.value.trim() : '';
+
         if (!suggestions || suggestions.length === 0) {
             // 输入框为空时（例如启动自动聚焦）不要弹出空面板
-            const inputEl = document.getElementById('searchInput');
-            if (!inputEl || !inputEl.value.trim()) {
+            if (!keyword) {
                 container.classList.remove('show');
+                setSuggestionsExpanded(false);
                 return;
             }
             const empty = document.createElement('div');
             empty.className = 'suggestion-empty';
             empty.textContent = t('searchNoSuggestion') || '无匹配';
             container.appendChild(empty);
+            // 没有本地结果也要让用户能一键用搜索引擎查下去
+            container.appendChild(buildEngineSuggestionRow(keyword, 0));
             container.classList.add('show');
+            setSuggestionsExpanded(true);
             return;
         }
-        let hasHistory = suggestions.some(s => s.type === 'history');
-        let hasCard = suggestions.some(s => s.type === 'card');
+
+        const hasHistory = suggestions.some(s => s.type === 'history');
+        const hasCard = suggestions.some(s => s.type === 'card');
+        let rowIndex = 0;
+
+        const pickCard = function(s) {
+            return function() {
+                const input = document.getElementById('searchInput');
+                if (input) {
+                    input.value = s.text;
+                    const wrapper = input.closest('.search-wrapper');
+                    if (wrapper) wrapper.classList.add('has-text');
+                    performLocalSearch(s.text);
+                }
+            };
+        };
+
         if (hasCard) {
-            const cardItems = suggestions.filter(s => s.type === 'card');
-            for (let s of cardItems) {
-                const div = document.createElement('div');
-                div.className = 'suggestion-item';
-                div.innerHTML = `
-                    <span class="suggestion-icon"><i class="fas fa-link"></i></span>
-                    <span class="suggestion-text">${highlightText(s.text, document.getElementById('searchInput')?.value || '')}</span>
-                    <span class="suggestion-sub">${escapeHtml(s.sub)}</span>
-                `;
-                div.addEventListener('mousedown', (e) => {
-                    e.preventDefault();
-                    const input = document.getElementById('searchInput');
-                    if (input) {
-                        input.value = s.text;
-                        performLocalSearch(s.text);
-                    }
-                });
-                container.appendChild(div);
-            }
+            suggestions.filter(s => s.type === 'card').forEach(function(s) {
+                container.appendChild(createSuggestionRow({
+                    icon: 'fas fa-link',
+                    textHtml: highlightText(s.text, keyword),
+                    sub: s.sub,
+                    index: rowIndex++,
+                    onActivate: pickCard(s)
+                }));
+            });
         }
         if (hasCard && hasHistory) {
             const divider = document.createElement('div');
@@ -1318,32 +1604,49 @@ function deleteItems(ids) {
             container.appendChild(divider);
         }
         if (hasHistory) {
-            const historyItems = suggestions.filter(s => s.type === 'history');
-            for (let s of historyItems) {
-                const div = document.createElement('div');
-                div.className = 'suggestion-item';
-                div.innerHTML = `
-                    <span class="suggestion-icon"><i class="fas fa-clock"></i></span>
-                    <span class="suggestion-text">${highlightText(s.text, document.getElementById('searchInput')?.value || '')}</span>
-                    <span class="suggestion-sub">${t('history') || '历史'}</span>
-                `;
-                div.addEventListener('mousedown', (e) => {
-                    e.preventDefault();
-                    const input = document.getElementById('searchInput');
-                    if (input) {
-                        input.value = s.text;
-                        performLocalSearch(s.text);
-                    }
-                });
-                container.appendChild(div);
-            }
+            suggestions.filter(s => s.type === 'history').forEach(function(s) {
+                container.appendChild(createSuggestionRow({
+                    icon: 'fas fa-clock',
+                    textHtml: highlightText(s.text, keyword),
+                    sub: t('history') || '历史',
+                    index: rowIndex++,
+                    onActivate: pickCard(s)
+                }));
+            });
         }
+
+        const divider2 = document.createElement('div');
+        divider2.className = 'suggestion-divider';
+        container.appendChild(divider2);
+        container.appendChild(buildEngineSuggestionRow(keyword, rowIndex++));
+
         container.classList.add('show');
+        setSuggestionsExpanded(true);
+        suggestionActiveIndex = -1;
+    }
+
+    // 下拉最后一行的「用百度搜索「关键词」」：本地没命中时也能继续往外搜
+    function buildEngineSuggestionRow(keyword, index) {
+        const engineName = t('baidu') || '百度';
+        const row = createSuggestionRow({
+            icon: 'fas fa-search',
+            textHtml: escapeHtml(t('searchOnEngine', { engine: engineName, keyword: keyword }) || ('用' + engineName + '搜索「' + keyword + '」')),
+            sub: '',
+            className: 'suggestion-engine',
+            index: index,
+            onActivate: function() {
+                const url = APP_CONFIG.SEARCH_ENGINES.baidu.url + encodeURIComponent(keyword);
+                openUrlIn(url, 'tab');
+                closeSuggestions();
+            }
+        });
+        return row;
     }
 
     function closeSuggestions() {
         const container = document.getElementById('searchSuggestions');
         if (container) container.classList.remove('show');
+        setSuggestionsExpanded(false);
     }
 
     function highlightText(text, keyword) {
@@ -1358,17 +1661,33 @@ function deleteItems(ids) {
     }
 
     // ==================== 弹窗 ====================
-function showMessage(msg, isError) {
-    // 轻量 Toast：右上角浮层，不遮挡页面，可叠加，自动消失
+// Toast 容器统一走这里：普通提示 polite（不打断读屏当前朗读），
+// 单条错误再单独标 role="alert" 升级成 assertive
+function ensureToastStack() {
     let stack = document.getElementById('toastStack');
     if (!stack) {
         stack = document.createElement('div');
         stack.id = 'toastStack';
         stack.className = 'toast-stack';
+        stack.setAttribute('role', 'status');
+        stack.setAttribute('aria-live', 'polite');
+        stack.setAttribute('aria-atomic', 'false');
         document.body.appendChild(stack);
     }
+    return stack;
+}
+
+function showMessage(msg, isError) {
+    // 轻量 Toast：右上角浮层，不遮挡页面，可叠加，自动消失
+    const stack = ensureToastStack();
     const toast = document.createElement('div');
     toast.className = 'toast' + (isError ? ' toast-error' : '');
+    if (isError) {
+        toast.setAttribute('role', 'alert');
+        toast.setAttribute('aria-live', 'assertive');
+    } else {
+        toast.setAttribute('role', 'status');
+    }
     toast.textContent = msg;
     stack.appendChild(toast);
     requestAnimationFrame(function() { toast.classList.add('show'); });
@@ -1385,15 +1704,10 @@ function showMessage(msg, isError) {
 
 // 带动作按钮的 Toast（如「撤销删除」），life 到期自动消失
 function showMessageWithAction(msg, actionLabel, onAction, life) {
-    let stack = document.getElementById('toastStack');
-    if (!stack) {
-        stack = document.createElement('div');
-        stack.id = 'toastStack';
-        stack.className = 'toast-stack';
-        document.body.appendChild(stack);
-    }
+    const stack = ensureToastStack();
     const toast = document.createElement('div');
     toast.className = 'toast toast-action';
+    toast.setAttribute('role', 'status');
     const text = document.createElement('span');
     text.className = 'toast-text';
     text.textContent = msg;
@@ -1717,7 +2031,7 @@ function bindModalFocusTrap() {
         ids.forEach(function(id) {
             const item = allItems.find(v => String(v.id) === String(id));
             if (!item || isFolder(item) || !item.url) return;
-            openUrlIn(item.url, 'background');
+            openItem(item, 'background');
             opened++;
         });
         if (opened > 0) showMessage(t('msgOpenedTabs', { count: opened }), false);
@@ -2059,8 +2373,9 @@ function clearStatsCloseTimer() {
         const renderedCols = gridEl ? parseInt(gridEl.dataset.columns, 10) : 0;
         const groupSize = renderedCols > 0 ? renderedCols : (settings.maxColumns || 14);
         const opacity = settings.opacity;
-        const oddColorRgba = hexToRgba(settings.oddColor, opacity);
-        const evenColorRgba = hexToRgba(settings.evenColor, opacity);
+        // 深色 / 亮色各有一套交替底色，取当前主题那一套
+        const oddColorRgba = hexToRgba(getActiveColor('odd'), opacity);
+        const evenColorRgba = hexToRgba(getActiveColor('even'), opacity);
         for (let i = 0; i < allCards.length; i++) {
             const card = allCards[i];
             const groupIndex = Math.floor(i / groupSize);
@@ -2083,6 +2398,8 @@ function clearStatsCloseTimer() {
 
         sortable = new Sortable(grid, {
             animation: 200,
+            // 非手动排序档位下先禁用，切回「手动」再由 updateSortableState 打开
+            disabled: getSortMode() !== 'manual',
             draggable: '.url-card',
             ghostClass: 'sortable-ghost',
             forceFallback: true,
@@ -2423,14 +2740,16 @@ function clearStatsCloseTimer() {
         const items = [];
         if (isFolderItem) {
             items.push({ label: t('openFolder'), action: () => navigateToFolder(item.id) });
+            // 一次把该文件夹下一层书签全部丢到后台标签页
+            items.push({ label: t('openFolderAll'), action: () => openAllInFolder(item.id, 'background') });
             items.push({ label: t('addHere'), action: () => openAddModal(item.id) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
         } else {
-            items.push({ label: t('open'), action: () => openUrlIn(item.url, 'tab') });
-            items.push({ label: t('openInBackground'), action: () => openUrlIn(item.url, 'background') });
-            items.push({ label: t('openInNewWindow'), action: () => openUrlIn(item.url, 'window') });
+            items.push({ label: t('open'), action: () => openItem(item, 'tab') });
+            items.push({ label: t('openInBackground'), action: () => openItem(item, 'background') });
+            items.push({ label: t('openInNewWindow'), action: () => openItem(item, 'window') });
             items.push({ label: t('addHere'), action: () => openAddModal(currentFolderId) });
             items.push({ label: t('copy'), action: () => copyUrl(item.url) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
@@ -2634,7 +2953,9 @@ function clearStatsCloseTimer() {
                 if (isFolderItem) {
                     navigateToFolder(item.id);
                 } else if (item.url) {
-                    openUrlFromEvent(item.url, e);
+                    // 走 openItem 而不是直接 openUrl，是为了顺手记一笔「最近使用」
+                    const where = e && e.shiftKey ? 'window' : (e && (e.ctrlKey || e.metaKey) ? 'background' : 'tab');
+                    openItem(item, where);
                 }
             });
 
@@ -2643,7 +2964,7 @@ function clearStatsCloseTimer() {
                 if (e.button !== 1 || isFolderItem || deleteMode || editMode) return;
                 if (!item.url) return;
                 e.preventDefault();
-                openUrlIn(item.url, 'background');
+                openItem(item, 'background');
             });
 
             card.addEventListener('contextmenu', function(e) {
@@ -2665,6 +2986,7 @@ function clearStatsCloseTimer() {
         applyMaxColumnsSetting(getSettings().maxColumns);
         applyRowColors();
         updateBtnActiveState();
+        updateSortableState();
     }
 
     // ==================== 文件夹导航 ====================
@@ -3082,9 +3404,9 @@ function clearStatsCloseTimer() {
         return fetch(url, Object.assign({}, options, { signal: controller.signal }));
     }
 
-    async function ensureBackupDirectory(username, password) {
+    async function ensureDirectory(username, password, dirPath) {
         const auth = getAuthHeader(username, password);
-        const dirUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR;
+        const dirUrl = APP_CONFIG.WEBDAV_SERVER + (dirPath || APP_CONFIG.BACKUP_DIR);
         try {
             const response = await fetchWithTimeout(dirUrl, {
                 method: 'MKCOL',
@@ -3108,11 +3430,21 @@ function clearStatsCloseTimer() {
         }
     }
 
-    async function uploadToNutstore(username, password, data, filename) {
+    function ensureBackupDirectory(username, password) {
+        return ensureDirectory(username, password, APP_CONFIG.BACKUP_DIR);
+    }
+
+    // 历史版本子目录：Lingdong/versions/
+    function ensureVersionsDirectory(username, password) {
+        return ensureDirectory(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR);
+    }
+
+    async function uploadToNutstore(username, password, data, filename, dirPath) {
         const auth = getAuthHeader(username, password);
+        const targetDir = dirPath || APP_CONFIG.BACKUP_DIR;
         try {
-            await ensureBackupDirectory(username, password);
-            const fileUrl = APP_CONFIG.WEBDAV_SERVER + APP_CONFIG.BACKUP_DIR + filename;
+            await ensureDirectory(username, password, targetDir);
+            const fileUrl = APP_CONFIG.WEBDAV_SERVER + targetDir + filename;
             const response = await fetchWithTimeout(fileUrl, {
                 method: 'PUT',
                 headers: {
@@ -3170,6 +3502,139 @@ function clearStatsCloseTimer() {
         } catch (e) {
             return { success: false, error: e.message };
         }
+    }
+
+    // ==================== 历史版本（按时间归档，保留最近 N 份） ====================
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+    // 本地时间戳做文件名，肉眼就能认出版本对应的日期时刻
+    function formatVersionStamp(date) {
+        const d = date || new Date();
+        return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) +
+            '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+    }
+
+    function parseVersionStamp(filename) {
+        const m = /(\d{8})-(\d{6})/.exec(String(filename || ''));
+        if (!m) return null;
+        const y = m[1].slice(0, 4), mo = m[1].slice(4, 6), da = m[1].slice(6, 8);
+        const h = m[2].slice(0, 2), mi = m[2].slice(2, 4), se = m[2].slice(4, 6);
+        const date = new Date(Number(y), Number(mo) - 1, Number(da), Number(h), Number(mi), Number(se));
+        return isNaN(date.getTime()) ? null : date;
+    }
+
+    // 解析 PROPFIND 的 XML：只看 localName，避免前缀不是 d: 时解析失败
+    function parsePropfindEntries(xmlText) {
+        const entries = [];
+        if (!xmlText) return entries;
+        let doc;
+        try {
+            doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+        } catch (e) {
+            return entries;
+        }
+        const all = doc.getElementsByTagName('*');
+        const nodes = [];
+        for (let i = 0; i < all.length; i++) {
+            if (all[i].localName === 'response') nodes.push(all[i]);
+        }
+        nodes.forEach(function(node) {
+            const children = node.getElementsByTagName('*');
+            let href = '';
+            let lastModified = '';
+            let size = 0;
+            let isCollection = false;
+            for (let i = 0; i < children.length; i++) {
+                const el = children[i];
+                const name = el.localName;
+                if (name === 'href') href = (el.textContent || '').trim();
+                else if (name === 'getlastmodified') lastModified = (el.textContent || '').trim();
+                else if (name === 'getcontentlength') size = parseInt(el.textContent, 10) || 0;
+                else if (name === 'collection') isCollection = true;
+            }
+            if (!href) return;
+            const rawName = href.split('?')[0].replace(/\/+$/, '');
+            const parts = rawName.split('/');
+            let filename = parts[parts.length - 1] || '';
+            try { filename = decodeURIComponent(filename); } catch (e) { /* 保持原样 */ }
+            entries.push({ href: href, filename: filename, lastModified: lastModified, size: size, isCollection: isCollection });
+        });
+        return entries;
+    }
+
+    async function listRemoteEntries(username, password, dirPath) {
+        const auth = getAuthHeader(username, password);
+        const dirUrl = APP_CONFIG.WEBDAV_SERVER + dirPath;
+        try {
+            const response = await fetchWithTimeout(dirUrl, {
+                method: 'PROPFIND',
+                headers: { 'Authorization': auth, 'Depth': '1' }
+            });
+            if (!response.ok && response.status !== 207) {
+                return { success: false, status: response.status };
+            }
+            const text = await response.text();
+            return { success: true, entries: parsePropfindEntries(text) };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    }
+
+    // 列出历史版本（新→旧），只认 lingdong_nav_*.json
+    async function listBackupVersions(username, password) {
+        const result = await listRemoteEntries(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR);
+        if (!result.success) return result;
+        const versions = result.entries
+            .filter(function(e) { return !e.isCollection && /\.json$/i.test(e.filename) && e.filename !== ''; })
+            .map(function(e) {
+                const date = parseVersionStamp(e.filename);
+                return {
+                    filename: e.filename,
+                    size: e.size,
+                    date: date,
+                    time: date ? date.getTime() : (Date.parse(e.lastModified) || 0)
+                };
+            })
+            .sort(function(a, b) { return b.time - a.time; });
+        return { success: true, versions: versions };
+    }
+
+    async function deleteRemoteFile(username, password, dirPath, filename) {
+        const auth = getAuthHeader(username, password);
+        const fileUrl = APP_CONFIG.WEBDAV_SERVER + dirPath + filename;
+        try {
+            const response = await fetchWithTimeout(fileUrl, {
+                method: 'DELETE',
+                headers: { 'Authorization': auth }
+            });
+            return { success: response.ok || response.status === 204, status: response.status };
+        } catch (e) {
+            return { success: false, error: e.message };
+        }
+    }
+
+    // 归档一份带时间戳的版本，并按保留份数清掉最旧的
+    async function archiveBackupVersion(username, password, dataStr) {
+        const dirReady = await ensureVersionsDirectory(username, password);
+        if (!dirReady) return { success: false, error: 'versions-dir-failed' };
+        const filename = 'lingdong_nav_' + formatVersionStamp(new Date()) + '.json';
+        const upload = await uploadToNutstore(username, password, dataStr, filename, APP_CONFIG.BACKUP_VERSIONS_DIR);
+        if (!upload.success) return upload;
+        const pruned = await pruneOldVersions(username, password);
+        return { success: true, filename: filename, pruned: pruned };
+    }
+
+    async function pruneOldVersions(username, password) {
+        const keep = Math.max(1, APP_CONFIG.VERSION_KEEP || 5);
+        const listed = await listBackupVersions(username, password);
+        if (!listed.success || !listed.versions || listed.versions.length <= keep) return 0;
+        const extra = listed.versions.slice(keep);
+        let removed = 0;
+        for (let i = 0; i < extra.length; i++) {
+            const res = await deleteRemoteFile(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR, extra[i].filename);
+            if (res.success) removed++;
+        }
+        return removed;
     }
 
     async function testWebdavConnection() {
@@ -3232,6 +3697,10 @@ function clearStatsCloseTimer() {
         const result = await uploadToNutstore(username, password, dataStr, APP_CONFIG.BACKUP_FILE_NAME);
         if (result.success) {
             showMessage(t('webdavMsgBackupSuccess', { count: list.length }), false);
+            // 顺手归档一份历史版本；失败不影响本次备份成功，只记日志
+            archiveBackupVersion(username, password, dataStr).then(function(archive) {
+                if (!archive.success) console.warn('历史版本归档失败:', archive);
+            });
         } else {
             let errorMsg = t('webdavMsgBackupFailed');
             if (result.status === 404) errorMsg += '\n' + t('webdavMsgErrorNoWritePermission');
@@ -3241,6 +3710,52 @@ function clearStatsCloseTimer() {
             showMessage(errorMsg, true);
             console.error('备份失败:', result);
         }
+    }
+
+    // 把一份备份数据（手动备份 / 每日自动备份 / 历史版本都走这里）解析并恢复
+    function applyRestorePayload(backupData) {
+        let data;
+        let backupInfo = '';
+        if (Array.isArray(backupData)) {
+            data = backupData;
+        } else if (backupData && backupData.data && Array.isArray(backupData.data)) {
+            data = backupData.data;
+            if (backupData.timestamp) {
+                backupInfo += '<br>📅 ' + t('webdavBackupTime') + ': ' + new Date(backupData.timestamp).toLocaleString();
+            }
+            if (backupData.version) {
+                backupInfo += '<br>📦 ' + t('webdavVersion') + ': ' + backupData.version;
+            }
+        } else {
+            showMessage(t('webdavMsgInvalidData'), true);
+            return false;
+        }
+
+        if (data.length === 0) {
+            showMessage(t('webdavMsgNoValidData'), true);
+            return false;
+        }
+
+        const validData = sanitizeItems(data);
+        if (validData.length === 0) {
+            showMessage(t('webdavMsgNoValidData'), true);
+            return false;
+        }
+
+        const confirmMsg = t('webdavMsgRestoreConfirm', { count: validData.length }) + backupInfo;
+        showConfirm(
+            t('confirm') || '确认',
+            confirmMsg,
+            function() {
+                clearIconMap();
+                saveList(validData);
+                currentFolderId = null;
+                currentSearchKeyword = '';
+                refreshList();
+                showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }), false);
+            }
+        );
+        return true;
     }
 
     async function webdavRestore() {
@@ -3263,51 +3778,114 @@ function clearStatsCloseTimer() {
             showMessage(errorMsg, true);
             return;
         }
+        applyRestorePayload(result.data);
+    }
 
-        const backupData = result.data;
-        let data;
-        let totalCount = 0;
-        let backupInfo = '';
-        if (Array.isArray(backupData)) {
-            data = backupData;
-            totalCount = data.length;
-        } else if (backupData.data && Array.isArray(backupData.data)) {
-            data = backupData.data;
-            totalCount = backupData.totalItems || data.length;
-            if (backupData.timestamp) {
-                backupInfo += '<br>📅 ' + t('webdavBackupTime') + ': ' + new Date(backupData.timestamp).toLocaleString();
-            }
-            if (backupData.version) {
-                backupInfo += '<br>📦 ' + t('webdavVersion') + ': ' + backupData.version;
-            }
-        } else {
-            showMessage(t('webdavMsgInvalidData'), true);
+    // 历史版本：列出远端 versions 目录，让用户挑一份指定日期的快照恢复
+    async function webdavRestoreVersion() {
+        const config = getWebdavConfig();
+        const { username, password } = config;
+        if (!username || !password) {
+            showMessage(t('webdavMsgMissingConfig'), true);
             return;
         }
-
-        if (data.length === 0) {
-            showMessage(t('webdavMsgNoValidData'), true);
+        showMessage(t('webdavMsgLoadingVersions'), false);
+        const listed = await listBackupVersions(username, password);
+        if (!listed.success) {
+            let errorMsg = t('webdavMsgVersionsFailed');
+            if (listed.status === 401) errorMsg += '\n' + t('webdavMsgErrorWrongPassword');
+            else if (listed.error) errorMsg += '\n' + listed.error;
+            showMessage(errorMsg, true);
             return;
         }
+        const versions = listed.versions || [];
+        if (versions.length === 0) {
+            showMessage(t('webdavMsgNoVersions'), true);
+            return;
+        }
+        showVersionPicker(username, password, versions);
+    }
 
-        const validData = sanitizeItems(data);
+    function formatBytes(bytes) {
+        if (!bytes) return '-';
+        if (bytes < 1024) return bytes + ' B';
+        return (bytes / 1024).toFixed(1) + ' KB';
+    }
 
-        if (validData.length > 0) {
-            const confirmMsg = t('webdavMsgRestoreConfirm', { count: validData.length }) + backupInfo;
-            showConfirm(
-                t('confirm') || '确认',
-                confirmMsg,
-                function() {
-                    clearIconMap();
-                    saveList(validData);
-                    currentFolderId = null;
-                    currentSearchKeyword = '';
-                    refreshList();
-                    showMessage(t('webdavMsgRestoreSuccess', { count: validData.length }), false);
+    function showVersionPicker(username, password, versions) {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal version-picker-modal';
+        overlay.style.display = 'flex';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', t('webdavVersionsTitle'));
+
+        const content = document.createElement('div');
+        content.className = 'modal-content version-picker-content';
+        content.innerHTML =
+            '<div class="modal-header"><h3>' + escapeHtml(t('webdavVersionsTitle')) + '</h3></div>' +
+            '<div class="modal-body">' +
+                '<div class="version-picker-hint">' + escapeHtml(t('webdavVersionsHint', { count: APP_CONFIG.VERSION_KEEP })) + '</div>' +
+                '<div class="version-list" role="list"></div>' +
+            '</div>' +
+            '<div class="modal-buttons">' +
+                '<button type="button" class="modal-btn cancel-btn" id="versionPickClose">' + escapeHtml(t('cancel')) + '</button>' +
+            '</div>';
+        overlay.appendChild(content);
+        document.body.appendChild(overlay);
+
+        const close = function() { overlay.remove(); };
+        content.querySelector('#versionPickClose').addEventListener('click', close);
+
+        const listEl = content.querySelector('.version-list');
+        versions.forEach(function(v, index) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'version-item';
+            row.setAttribute('role', 'listitem');
+            const label = v.date ? v.date.toLocaleString() : v.filename;
+            row.innerHTML =
+                '<span class="version-date">' + escapeHtml(label) + (index === 0 ? ' <span class="version-latest">' + escapeHtml(t('webdavVersionLatest')) + '</span>' : '') + '</span>' +
+                '<span class="version-size">' + escapeHtml(formatBytes(v.size)) + '</span>';
+            row.addEventListener('click', async function() {
+                row.classList.add('loading');
+                showMessage(t('webdavMsgDownloading'), false);
+                const result = await downloadFromPath(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR, v.filename);
+                row.classList.remove('loading');
+                if (!result.success) {
+                    let errorMsg = t('webdavMsgVersionDownloadFailed');
+                    if (result.status === 404) errorMsg += '\n' + t('webdavMsgNoBackupHint');
+                    else if (result.error) errorMsg += '\n' + result.error;
+                    showMessage(errorMsg, true);
+                    return;
                 }
-            );
-        } else {
-            showMessage(t('webdavMsgNoValidData'), true);
+                close();
+                applyRestorePayload(result.data);
+            });
+            listEl.appendChild(row);
+        });
+    }
+
+    // downloadFromNutstore 目前把目录写死成备份目录，这里补一个可指定子目录的版本
+    async function downloadVersionFile(username, password, filename) {
+        return downloadFromPath(username, password, APP_CONFIG.BACKUP_VERSIONS_DIR, filename);
+    }
+
+    async function downloadFromPath(username, password, dirPath, filename) {
+        const auth = getAuthHeader(username, password);
+        const fileUrl = APP_CONFIG.WEBDAV_SERVER + dirPath + filename;
+        try {
+            const response = await fetchWithTimeout(fileUrl, {
+                method: 'GET',
+                headers: { 'Authorization': auth }
+            });
+            if (response.ok) {
+                const data = await response.json();
+                return { success: true, data: data };
+            }
+            return { success: false, status: response.status };
+        } catch (e) {
+            return { success: false, error: e.message };
         }
     }
 
@@ -3315,6 +3893,7 @@ function clearStatsCloseTimer() {
         const backupBtn = document.getElementById('webdavBackupBtn');
         const restoreBtn = document.getElementById('webdavRestoreBtn');
         const testBtn = document.getElementById('webdavTestBtn');
+        const versionsBtn = document.getElementById('webdavVersionsBtn');
         const usernameInput = document.getElementById('webdavUsername');
         const passwordInput = document.getElementById('webdavPassword');
         if (!backupBtn || !restoreBtn || !testBtn || !usernameInput || !passwordInput) return;
@@ -3341,6 +3920,7 @@ function clearStatsCloseTimer() {
         backupBtn.addEventListener('click', webdavBackup);
         restoreBtn.addEventListener('click', webdavRestore);
         testBtn.addEventListener('click', testWebdavConnection);
+        if (versionsBtn) versionsBtn.addEventListener('click', webdavRestoreVersion);
     }
 
     // ==================== 设置事件绑定 ====================
@@ -3389,8 +3969,11 @@ function clearStatsCloseTimer() {
             if (maxColValue) maxColValue.innerText = settings.maxColumns;
             if (opacitySlider) opacitySlider.value = settings.opacity;
             if (opacityValue) opacityValue.innerText = settings.opacity + '%';
-            if (oddPicker) oddPicker.value = settings.oddColor;
-            if (evenPicker) evenPicker.value = settings.evenColor;
+            // 色板跟随当前主题：深色编辑 oddColor/evenColor，亮色编辑 lightOddColor/lightEvenColor
+            if (oddPicker) oddPicker.value = getActiveColor('odd');
+            if (evenPicker) evenPicker.value = getActiveColor('even');
+            updateSortModeButtons();
+            updateThemeButtons();
             if (rowGapSlider) rowGapSlider.value = settings.rowGap || DEFAULT_ROW_GAP;
             if (rowGapValue) rowGapValue.innerText = (settings.rowGap || DEFAULT_ROW_GAP).toFixed(1) + 'px';
             if (colGapSlider) colGapSlider.value = settings.colGap || DEFAULT_COL_GAP;
@@ -3492,7 +4075,7 @@ function clearStatsCloseTimer() {
         if (oddPicker) {
             oddPicker.addEventListener('input', function(e) {
                 const settings = getSettings();
-                settings.oddColor = e.target.value;
+                settings[colorFieldName('odd')] = e.target.value;
                 saveSettings(settings);
                 applyRowColors();
             });
@@ -3500,25 +4083,27 @@ function clearStatsCloseTimer() {
         if (evenPicker) {
             evenPicker.addEventListener('input', function(e) {
                 const settings = getSettings();
-                settings.evenColor = e.target.value;
+                settings[colorFieldName('even')] = e.target.value;
                 saveSettings(settings);
                 applyRowColors();
             });
         }
         if (resetOdd) {
             resetOdd.addEventListener('click', function() {
-                if (oddPicker) oddPicker.value = DEFAULT_ODD_COLOR;
+                const value = isLightTheme() ? DEFAULT_LIGHT_ODD_COLOR : DEFAULT_ODD_COLOR;
+                if (oddPicker) oddPicker.value = value;
                 const settings = getSettings();
-                settings.oddColor = DEFAULT_ODD_COLOR;
+                settings[colorFieldName('odd')] = value;
                 saveSettings(settings);
                 applyRowColors();
             });
         }
         if (resetEven) {
             resetEven.addEventListener('click', function() {
-                if (evenPicker) evenPicker.value = DEFAULT_EVEN_COLOR;
+                const value = isLightTheme() ? DEFAULT_LIGHT_EVEN_COLOR : DEFAULT_EVEN_COLOR;
+                if (evenPicker) evenPicker.value = value;
                 const settings = getSettings();
-                settings.evenColor = DEFAULT_EVEN_COLOR;
+                settings[colorFieldName('even')] = value;
                 saveSettings(settings);
                 applyRowColors();
             });
@@ -3533,6 +4118,37 @@ function clearStatsCloseTimer() {
                     saveSettings(settings);
                     updateIconModeButtons();
                     refreshList();
+                });
+            });
+        }
+        const sortModeGroup = document.getElementById('sortModeGroup');
+        if (sortModeGroup) {
+            sortModeGroup.querySelectorAll('button[data-sort-mode]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const settings = getSettings();
+                    if (getSortMode() === btn.dataset.sortMode) return;
+                    settings.sortMode = btn.dataset.sortMode;
+                    saveSettings(settings);
+                    updateSortModeButtons();
+                    updateSortableState();
+                    refreshList();
+                });
+            });
+        }
+        const themeGroup = document.getElementById('themeGroup');
+        if (themeGroup) {
+            themeGroup.querySelectorAll('button[data-theme-mode]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const settings = getSettings();
+                    if (getThemeMode() === btn.dataset.themeMode) return;
+                    settings.theme = btn.dataset.themeMode;
+                    saveSettings(settings);
+                    applyTheme();
+                    updateThemeButtons();
+                    applyRowColors();
+                    // 亮色 / 深色切换后色板代表的是另一套颜色，刷新一下输入框的值
+                    if (oddPicker) oddPicker.value = getActiveColor('odd');
+                    if (evenPicker) evenPicker.value = getActiveColor('even');
                 });
             });
         }
@@ -3686,6 +4302,15 @@ function clearStatsCloseTimer() {
             if (seen.has(id)) return;
             seen.add(id);
             const out = { id: id, name: name, type: type };
+            // 时间戳要跟着数据走，否则导入/云端恢复后「最近使用」「创建时间」两档全乱
+            const createdAt = Number(item.createdAt);
+            if (item.createdAt !== undefined && item.createdAt !== null && !isNaN(createdAt) && createdAt > 0) {
+                out.createdAt = createdAt;
+            }
+            const lastUsedAt = Number(item.lastUsedAt);
+            if (item.lastUsedAt !== undefined && item.lastUsedAt !== null && !isNaN(lastUsedAt) && lastUsedAt > 0) {
+                out.lastUsedAt = lastUsedAt;
+            }
             if (type === 'bookmark') {
                 const url = typeof item.url === 'string' ? item.url.trim() : '';
                 out.url = url;
@@ -3801,6 +4426,7 @@ function clearStatsCloseTimer() {
                 return;
             }
 
+            suggestionActiveIndex = -1;
             searchDebounceTimer = setTimeout(() => {
                 searchDebounceTimer = null;
                 const kw = keyword.trim();
@@ -3826,8 +4452,26 @@ function clearStatsCloseTimer() {
         if (searchInput) {
             searchInput.addEventListener('input', handleInput);
             searchInput.addEventListener('keydown', function(e) {
+                const els = getSuggestionEls();
+                const panelOpen = !!(suggestionsContainer && suggestionsContainer.classList.contains('show'));
+                if (e.key === 'ArrowDown' && localSearchMode && panelOpen && els.length) {
+                    // 下拉开着时方向键在建议项之间移动，不改变输入框内容
+                    e.preventDefault();
+                    setActiveSuggestion(suggestionActiveIndex + 1);
+                    return;
+                }
+                if (e.key === 'ArrowUp' && localSearchMode && panelOpen && els.length) {
+                    e.preventDefault();
+                    setActiveSuggestion(suggestionActiveIndex - 1);
+                    return;
+                }
                 if (e.key === 'Enter') {
                     e.preventDefault();
+                    // 有键盘高亮项就执行那一项，否则按当前输入框内容搜索
+                    if (localSearchMode && panelOpen && suggestionActiveIndex >= 0 && activateSuggestion(suggestionActiveIndex)) {
+                        closeSuggestions();
+                        return;
+                    }
                     doSearch();
                     closeSuggestions();
                 }
@@ -4014,6 +4658,17 @@ function clearStatsCloseTimer() {
             const selection = window.getSelection ? String(window.getSelection()).trim() : '';
             if (selection) return;
             e.preventDefault();
+            if (deleteMode || editMode) return;
+            // 空白处右键给一条常用操作入口，文件夹视图里额外给「打开全部」和「回主页」
+            const menuItems = [
+                { label: t('add'), action: function() { openAddModal(); } },
+                { label: t('folder'), action: function() { showAddFolderModal(); } }
+            ];
+            if (currentFolderId !== null) {
+                menuItems.push({ label: t('openFolderAll'), action: function() { openAllInFolder(currentFolderId, 'background'); } });
+                menuItems.push({ label: t('home'), action: function() { navigateToRoot(); } });
+            }
+            showContextMenu(menuItems, e.clientX, e.clientY);
         });
     }
 
@@ -4050,6 +4705,10 @@ function init() {
 function startApp() {
     // 【关键】先初始化图标系统（从 localStorage 恢复映射）
     initIconSystem();
+
+    // 老数据没有 createdAt，先按现有顺序补齐，「创建时间」档位才有依据
+    backfillCreatedAt();
+    applyTheme();
 
     bindCoreEvents();
     bindSettingsEvents();

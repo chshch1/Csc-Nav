@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-154%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-197%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，`chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有用户主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。
-- **可回归**：66 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
+- **可回归**：197 项 jsdom 断言 + 真实 Chromium 加载验证，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）修改完善，代码重写与清理后从 **0.1.0** 重新起版。
 
@@ -51,8 +51,10 @@
 - **增 / 改 / 删**：弹窗录入，逐字段校验（红绿提示、Enter 提交）；删除两步确认，删除文件夹级联删除其下全部内容。
 - **文件夹导航**：点卡片进入、`Backspace` 返回上级、顶部按钮自动变「主页」；单层目录，不做无限嵌套。
 - **拖拽排序**：拖动调整位置与跨目录顺序；拖到文件夹卡片上停留 0.8 秒弹确认后移入。
+- **排序档位**：设置里可选「手动（默认，拖拽顺序）/ 最近使用 / 创建时间 / 名称」；后三档按规则自动排列（文件夹始终靠前），此时拖拽自动停用。每张卡片都记 `createdAt`，打开时更新 `lastUsedAt`，老数据首次启动会按原顺序补齐时间戳。
 - **打开方式**：左键 = 新前台标签；`Ctrl`/`Cmd` + 左键、中键 = 后台标签；`Shift` + 左键 = 新窗口；右键菜单里也有同样三项。
 - **右键菜单**：打开 / 后台打开 / 新窗口打开、在此新建、复制链接、选择图标、修改、删除、移入 / 移出文件夹。
+- **文件夹「打开全部」**：右键文件夹或在文件夹内空白处右键 →「打开全部（后台标签）」，把该层书签一次性开进后台标签页（只开一层，不递归、不含子文件夹）。
 
 ### 卡片图标
 
@@ -70,8 +72,12 @@
 ### 搜索与外观
 
 - **本地搜索优先**：名称 / URL / 域名模糊匹配，200ms 防抖，下拉建议最多 5 条（卡片 + 历史），命中高亮。
+- **命中排序**：完全同名 → 名称前缀 → 拼音首字母前缀 → 名称包含 → 拼音首字母包含 → 域名 / URL 包含，逐级兜底，前缀命中永远排最前。
+- **拼音首字母**：中文名可只输首字母，`hxgy` 就能搜到「化学工业」。用 AOSP HanziToPinyin 的 411 个拼音边界表 + `Intl.Collator('zh-CN')` 二分查找实现，`js/pinyin.js` 只有 3KB，不联网、不打包大字典。
+- **搜索引擎兜底**：下拉最后一行固定为「用百度搜索『关键词』」，本地没命中也能一键往外搜。
 - **引擎切换**：点搜索按钮旁的图标可切到百度 / 谷歌 / 必应 / 微信 / 头条 / 360 网页搜索。
 - **外观可调**：每行列数（8–16，按容器实际宽度计算，任意分辨率都生效）、卡片字号、奇偶行配色、透明度、行列间距。
+- **主题三档**：深色（默认）/ 亮色 / 跟随系统。亮色档有独立的浅色卡片交替底色（`lightOddColor` / `lightEvenColor`），切换主题不会把深色那套自选色冲掉；跟随系统会监听 `prefers-color-scheme` 实时切换。
 - **背景图**：支持 jpg / png / gif / webp，上限 2MB，可一键恢复默认星空。
 - **中英双语**：zh / en 各 182 条文案，跟随浏览器语言，`index.html?lang=en` 可显式指定。
 
@@ -95,6 +101,7 @@
 
 - **本地导入导出**：JSON 导出备份；导入二次确认 + 5MB 上限 + 导入前自动快照，设置里可一键「撤回导入」。
 - **坚果云 WebDAV**：手动备份 / 恢复，凭据按 UTF-8 编码、请求带 20 秒超时；手动备份与每日自动备份分文件存放，恢复时先手动后自动。
+- **历史版本**：每次备份额外向 `Lingdong/versions/` 归档一份 `lingdong_nav_YYYYMMDD-HHmmss.json`，云端只保留最近 5 份（自动清理最旧的）；设置里点「历史版本」列出远端快照，选任意一份即可恢复，不必只依赖最新那次。
 - **数据损坏保护**：`bookList` 解析失败时先把原文另存为 `bookList_corrupt_<时间戳>` 再空列表启动，绝不用示例数据覆盖真实数据。
 - **多标签页同步**：监听 `chrome.storage.onChanged`，另一个标签页改了数据，本页立即刷新，不会互相覆盖。
 
@@ -103,6 +110,8 @@
 - **工具栏弹窗**：点扩展图标查看总卡片 / 书签 / 文件夹统计，一键打开导航页或设置。
 - **统计浮窗**：右下角悬停查看各维度数量与当前目录。
 - **键盘可用**：卡片可 Tab 聚焦、Enter 打开、Shift+F10 出右键菜单；弹窗内焦点陷阱、Esc 关闭、关闭后焦点归位。
+- **搜索框 combobox 语义**：`role="combobox"` + `aria-expanded` / `aria-controls` / `aria-autocomplete="list"` / `aria-haspopup="listbox"`，下拉为 `role="listbox"`、每行 `role="option"`；`↑`/`↓` 移动高亮并同步 `aria-activedescendant`，`Enter` 执行高亮项，`Esc` 收起。
+- **Toast 播报**：容器 `role="status"` + `aria-live="polite"`，错误提示单独升级为 `role="alert"` + `aria-live="assertive"`。
 
 ---
 
@@ -122,6 +131,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 │   ├── main.js               卡片、目录、搜索、设置、WebDAV、镜像
 │   ├── background.js         浏览器级快捷键的 service worker
 │   ├── lang.js               zh / en 语言包
+│   ├── pinyin.js             拼音首字母（AOSP 拼音边界表，离线零依赖）
 │   ├── popup.js              工具栏弹窗逻辑
 │   └── sortable.min.js       Sortable.js 1.15.0（MIT）
 ├── fonts/                    Font Awesome 字重（solid / brands）
@@ -129,7 +139,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 ├── images/bg.jpg             默认背景图
 ├── _locales/                 扩展名称与描述（zh_CN / en）
 ├── tools/pack_crx.sh         一键打包 crx + zip
-├── tests/                    jsdom 回归 + 静态检查（8 个脚本）
+├── tests/                    jsdom 回归 + 静态检查（9 个脚本）
 └── .github/workflows/
     └── build-crx.yml         测试 / 打包 / Release
 ```
@@ -149,7 +159,9 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 | 本地存储 | `localStorage` 主存 + `chrome.storage.local` 镜像（`bookList` / `nav_settings` / 背景设置） |
 | 网络 | 仅 `https://dav.jianguoyun.com/*`（WebDAV 备份），`fetch` + `AbortController` 20s 超时 |
 | 图标 | 站点图标走 `_favicon`（本机 Chrome 图标缓存，不联网）；回退与手选用 Font Awesome 6.4.0 本地字体；字母块为纯 CSS |
-| 拖拽 | Sortable.js 1.15.0（MIT，本地引用） |
+| 拖拽 | Sortable.js 1.15.0（MIT，本地引用）；非手动排序档自动 `disabled` |
+| 排序 / 主题 | 卡片自带 `createdAt` / `lastUsedAt`，四档排序由 `sortItemsByMode` 统一处理；主题用 `data-theme` + CSS 变量，`auto` 监听 `prefers-color-scheme` |
+| 无障碍 | 搜索框 combobox 语义 + 方向键导航，Toast `aria-live`，弹窗焦点陷阱与焦点归位 |
 | 权限 | `storage`、`favicon`、`https://dav.jianguoyun.com/*`（无 `tabs`、无 `<all_urls>`、无书签权限） |
 | 签名 | `key.pem`（gitignore，CI 走 `CRX_KEY` secret），扩展 ID `bdlacgfldlahjkhfnjjgmeaokmaaabkl` |
 | CI | `build-crx.yml`：`npm test` → 打包 crx + zip → tag 触发 Release |
@@ -189,7 +201,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 
 ```bash
 npm install      # 只装 jsdom，不是运行时依赖
-npm test         # 154 项断言，纯 jsdom，无需浏览器
+npm test         # 197 项断言，纯 jsdom，无需浏览器
 ```
 
 | 脚本 | 覆盖内容 |
@@ -202,6 +214,7 @@ npm test         # 154 项断言，纯 jsdom，无需浏览器
 | `tests/fixes.js` | 保存失败提示、数据损坏备份、导入撤回、键盘可达、多标签页同步 |
 | `tests/icons.js` | 图标三档渲染、favicon 加载失败回退、默认地球图识别、空白图回退、手动覆盖层读写、`icon_map` 不被误判 |
 | `tests/p0.js` | 打开方式（左键 / Ctrl / 中键 / Shift）、右键「在此新建」、删除撤销、批量操作条、快捷键命令链路 |
+| `tests/p1p2.js` | 排序四档与时间戳、搜索前缀优先 / 拼音首字母 / 百度兜底、combobox 语义与键盘导航、Toast aria-live、主题三档、WebDAV 版本归档与历史版本恢复、文件夹「打开全部」 |
 
 ### 发版
 
@@ -235,6 +248,19 @@ git tag -a v0.1.1 -m "v0.1.1" && git push origin v0.1.1   # CI 校验版本一�
 ---
 
 ## 📝 更新日志
+
+### v0.4.0（2026-12-15）
+
+按改进清单的「P1 高价值中成本 3–6」+「P2 体验打磨 3、4、6」一次性落地 7 项。
+
+- **排序策略（P1-3）**：卡片新增 `createdAt` / `lastUsedAt` 时间戳（打开卡片即记录，`sanitizeItems` 会放行、导入和云端恢复都不再丢），设置里四档「手动 / 最近使用 / 创建时间 / 名称」，非手动档自动停用拖拽并给 `sort-locked` 样式；老数据首启动按原顺序补齐时间戳
+- **搜索升级（P1-4）**：建议改成分级打分——完全同名 → 名称前缀 → 拼音首字母前缀 → 名称包含 → 拼音首字母包含 → 域名包含；新增 `js/pinyin.js`（AOSP HanziToPinyin 411 个拼音边界表 + `Intl.Collator('zh-CN')` 二分，3KB、离线、免打包），`hxgy` 可命中「化学工业」；下拉底部固定一行「用百度搜索『关键词』」
+- **WebDAV 版本化（P1-5）**：备份时额外归档到 `Lingdong/versions/lingdong_nav_YYYYMMDD-HHmmss.json`，云端自动只留最近 5 份（PROPFIND 列目录 + DELETE 清最旧）；新增「历史版本」按钮，列出远端快照（时间 + 大小，最新一份带标记），点任意一份即下载并走原有恢复确认流程
+- **亮色 / 跟随系统主题（P1-6）**：`theme = dark / light / auto` 三档，`data-theme` + 一套独立的浅色卡片底色，工具栏、搜索框、下拉、弹窗、Toast、右键菜单、批量条同步换色；`auto` 监听 `prefers-color-scheme` 实时切换，深浅两套交替底色分开存（`lightOddColor` / `lightEvenColor`），互不覆盖
+- **搜索框 combobox 语义（P2-3）**：`role="combobox"` + `aria-expanded` / `aria-controls` / `aria-autocomplete` / `aria-haspopup`，下拉 `role="listbox"`、每行 `role="option"` 且有 `id`；`↑`/`↓` 移动高亮并写 `aria-activedescendant`，`Enter` 执行高亮项，`Esc` 收起并清零
+- **Toast aria-live（P2-4）**：容器 `role="status"` + `aria-live="polite"` + `aria-atomic="false"`；错误提示单独 `role="alert"` + `assertive`
+- **文件夹「打开全部」（P2-6）**：文件夹右键菜单与文件夹内空白处右键都可「打开全部（后台标签）」，只开该层书签、不递归，空目录给出提示
+- **测试**：新增 `tests/p1p2.js` 43 项断言，总数 154 → 197 全绿
 
 ### v0.3.0（2026-12-15）
 
