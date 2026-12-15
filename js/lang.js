@@ -175,11 +175,8 @@ const LANG_DATA = {
         msgEnterNewName: '⚠️ 请输入新的卡片名称',
         msgCardNotExist: '⚠️ 卡片不存在，可能已被删除',
 
-        // 打开方式 / 在此新建 / 删除撤销 / 批量操作 / 快捷键
-        openInNewWindow: '在新窗口打开',
+        // 打开方式 / 删除撤销 / 批量操作 / 快捷键
         openInBackground: '在后台标签页打开',
-        addHere: '在此新建',
-        msgAddedToFolder: '✅ 已添加到「{name}」',
         undo: '撤销',
         msgDeleted: '已删除 {count} 项',
         msgUndoDone: '✅ 已恢复删除的内容',
@@ -438,11 +435,8 @@ const LANG_DATA = {
         msgEnterNewName: '⚠️ Please enter new card name',
         msgCardNotExist: '⚠️ Card does not exist, may have been deleted',
 
-        // Open modes / add-here / delete undo / batch actions / shortcuts
-        openInNewWindow: 'Open in new window',
+        // Open modes / delete undo / batch actions / shortcuts
         openInBackground: 'Open in background tab',
-        addHere: 'Add here',
-        msgAddedToFolder: '✅ Added to "{name}"',
         undo: 'Undo',
         msgDeleted: 'Deleted {count} item(s)',
         msgUndoDone: '✅ Deleted items restored',

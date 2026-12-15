@@ -108,7 +108,7 @@ function toastText(window) {
         window.close();
     }
 
-    // ---------- 2. 右键菜单包含打开方式 + 在此新建 ----------
+    // ---------- 2. 右键菜单只留打开 / 后台打开，去掉新窗口与在此新建 ----------
     {
         const window = boot();
         await wait(400);
@@ -117,31 +117,37 @@ function toastText(window) {
         const labels = Array.from(window.document.querySelector('.custom-context-menu').querySelectorAll('button'))
             .map((b) => b.textContent.trim());
         check('书签菜单含「在后台标签页打开」', labels.some((x) => /后台|background/i.test(x)), labels.join('|'));
-        check('书签菜单含「在新窗口打开」', labels.some((x) => /窗口|window/i.test(x)), labels.join('|'));
-        check('书签菜单含「在此新建」', labels.some((x) => /在此新建|Add here/i.test(x)), labels.join('|'));
+        check('书签菜单已去掉「在新窗口打开」', !labels.some((x) => /新窗口|new window/i.test(x)), labels.join('|'));
+        check('书签菜单已去掉「在此新建」', !labels.some((x) => /在此新建|Add here/i.test(x)), labels.join('|'));
         check('菜单默认项用的是 chrome API 路径（打开）', labels.some((x) => /^(打开|Open)$/i.test(x)), labels.join('|'));
         window.close();
     }
 
-    // ---------- 3. 右键文件夹「在此新建」→ 建到该文件夹里 ----------
+    // ---------- 3. 文件夹菜单同样去掉这两项；进到文件夹里添加仍落在该文件夹下 ----------
     {
         const window = boot();
         await wait(400);
         const doc = window.document;
         rightClick(window, cardOf(window, 'f1'));
         await wait(80);
-        check('文件夹菜单含「在此新建」', menuClick(window, /在此新建|Add here/i));
-        await wait(150);
-        check('在此新建打开添加弹窗', doc.getElementById('addModal').style.display === 'flex');
+        const labels = Array.from(doc.querySelector('.custom-context-menu').querySelectorAll('button'))
+            .map((b) => b.textContent.trim());
+        check('文件夹菜单已去掉「在此新建」', !labels.some((x) => /在此新建|Add here/i.test(x)), labels.join('|'));
+        check('文件夹菜单已去掉「在新窗口打开」', !labels.some((x) => /新窗口|new window/i.test(x)), labels.join('|'));
+        doc.querySelector('.custom-context-menu').remove();
+        cardOf(window, 'f1').click();
+        await wait(200);
+        doc.getElementById('ctrlAddBtn').click();
+        await wait(200);
+        check('进入文件夹后「添加」可打开弹窗', doc.getElementById('addModal').style.display === 'flex');
         doc.getElementById('addName').value = '子站点';
         doc.getElementById('addUrl').value = 'https://example.com/sub';
         doc.getElementById('confirmAddBtn').click();
         await wait(200);
         const list = JSON.parse(window.localStorage.getItem('bookList'));
         const created = list.find((v) => v.name === '子站点');
-        check('新卡片落在该文件夹下', !!created && String(created.parentId) === 'f1', JSON.stringify(created));
-        check('提示已添加到文件夹', /已添加到|Added to/.test(toastText(window)), toastText(window).slice(0, 30));
-        check('根目录不会多出这张卡', !cardOf(window, created && created.id) || cardOf(window, created && created.id).parentNode !== doc.getElementById('urlList'));
+        check('新卡片仍落在当前文件夹下', !!created && String(created.parentId) === 'f1', JSON.stringify(created));
+        check('不再有「已添加到」提示（该入口已移除）', !/已添加到|Added to/.test(toastText(window)), toastText(window).slice(0, 30));
         window.close();
     }
 

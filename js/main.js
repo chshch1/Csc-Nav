@@ -38,7 +38,7 @@
     })();
 
     const APP_CONFIG = {
-        version: EXT_VERSION || '0.4.10',
+        version: EXT_VERSION || '0.4.11',
         updateDate: '2026/12/15',
         author: 'chshch',
         MOVE_HOVER_DELAY: 800,
@@ -93,7 +93,6 @@
     let currentEditId = null;
     let sortable = null;
     let selectedItems = new Set();
-    let addTargetFolderId = null;      // 「在此新建」指定的目标文件夹（null = 当前目录）
     let deleteUndoSnapshot = null;     // 最近一次删除的快照，供「撤销」使用
     const UNDO_DELETE_WINDOW = 10000;  // 撤销有效期（毫秒）
     let isSorting = false;
@@ -2633,15 +2632,12 @@ function clearStatsCloseTimer() {
             items.push({ label: t('openFolder'), action: () => navigateToFolder(item.id) });
             // 一次把该文件夹下一层书签全部丢到后台标签页
             items.push({ label: t('openFolderAll'), action: () => openAllInFolder(item.id, 'background') });
-            items.push({ label: t('addHere'), action: () => openAddModal(item.id) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
             items.push({ label: t('delete'), action: () => deleteCardWithConfirm(item.id) });
         } else {
             items.push({ label: t('open'), action: () => openUrlIn(item.url, 'tab') });
             items.push({ label: t('openInBackground'), action: () => openUrlIn(item.url, 'background') });
-            items.push({ label: t('openInNewWindow'), action: () => openUrlIn(item.url, 'window') });
-            items.push({ label: t('addHere'), action: () => openAddModal(currentFolderId) });
             items.push({ label: t('copy'), action: () => copyUrl(item.url) });
             items.push({ label: t('pickIcon'), action: () => showIconPicker(item.id) });
             items.push({ label: t('edit'), action: () => editCardById(item.id) });
@@ -2963,10 +2959,8 @@ function clearStatsCloseTimer() {
         if (urlInput) clearFieldValidation(urlInput, urlErr);
     }
 
-    function openAddModal(targetFolderId) {
+    function openAddModal() {
         exitAllModes();
-        const isValidTarget = (typeof targetFolderId === 'string' || typeof targetFolderId === 'number');
-        addTargetFolderId = isValidTarget ? String(targetFolderId) : null;
         applyAddModalMode(false);
         const nameInput = document.getElementById('addName');
         if (nameInput) nameInput.value = '';
@@ -3008,8 +3002,7 @@ function clearStatsCloseTimer() {
 
         if (!name) { showMessage(t('msgEnterName'), true); nameInput.focus(); return; }
         const newItem = { name: name, type: isFolderItem ? 'folder' : 'bookmark' };
-        const targetFolderId = addTargetFolderId !== null ? addTargetFolderId : currentFolderId;
-        if (targetFolderId !== null) newItem.parentId = String(targetFolderId);
+        if (currentFolderId !== null) newItem.parentId = String(currentFolderId);
 
         if (!isFolderItem) {
             if (!url) { showMessage(t('msgEnterUrl'), true); if (urlInput) urlInput.focus(); return; }
@@ -3024,11 +3017,6 @@ function clearStatsCloseTimer() {
         }
         const modal = document.getElementById('addModal');
         if (modal) modal.style.display = 'none';
-        if (addTargetFolderId !== null && String(addTargetFolderId) !== String(currentFolderId)) {
-            const target = getList().find(v => String(v.id) === String(addTargetFolderId));
-            if (target) showMessage(t('msgAddedToFolder', { name: target.name }), false);
-        }
-        addTargetFolderId = null;
         refreshList();
         if (nameInput) nameInput.value = '';
         if (urlInput) urlInput.value = '';
