@@ -1078,11 +1078,20 @@ function updateDeleteConfirmMessage() {
         return list.filter(function(v) { return String(v.parentId) === String(folderId); });
     }
 
+    // 根目录下的直接子项：parentId 为空就是「没放进任何文件夹」
+    function getRootChildren(allItems) {
+        const list = allItems || getList();
+        return list.filter(function(v) { return !v.parentId; });
+    }
+
     function openAllInFolder(folderId, where) {
-        const children = getFolderChildren(folderId);
+        // 传 null / undefined 表示根目录（主页），取根级书签；不展开子文件夹，
+        // 否则在主页点一下可能瞬间开出上百个标签。
+        const isRoot = (folderId === null || folderId === undefined);
+        const children = isRoot ? getRootChildren() : getFolderChildren(folderId);
         const targets = children.filter(function(child) { return !isFolder(child) && child.url; });
         if (targets.length === 0) {
-            showMessage(t('msgFolderOpenAllEmpty'), true);
+            showMessage(isRoot ? t('msgHomeOpenAllEmpty') : t('msgFolderOpenAllEmpty'), true);
             return 0;
         }
         targets.forEach(function(child) { openUrlIn(child.url, where || 'background'); });
@@ -4634,11 +4643,14 @@ function clearStatsCloseTimer() {
             if (selection) return;
             e.preventDefault();
             if (deleteMode || editMode) return;
-            // 空白处右键给一条常用操作入口，文件夹视图里额外给「打开全部」和「回主页」
-            const menuItems = [
-                { label: t('add'), action: function() { openAddModal(); } },
-                { label: t('folder'), action: function() { showAddFolderModal(); } }
-            ];
+            // 空白处右键给一条常用操作入口；根目录把「打开全部」放在最上面，
+            // 文件夹视图里则是「添加 / 目录 / 打开全部 / 主页」的老顺序
+            const menuItems = [];
+            if (currentFolderId === null) {
+                menuItems.push({ label: t('openFolderAll'), action: function() { openAllInFolder(null, 'background'); } });
+            }
+            menuItems.push({ label: t('add'), action: function() { openAddModal(); } });
+            menuItems.push({ label: t('folder'), action: function() { showAddFolderModal(); } });
             if (currentFolderId !== null) {
                 menuItems.push({ label: t('openFolderAll'), action: function() { openAllInFolder(currentFolderId, 'background'); } });
                 menuItems.push({ label: t('home'), action: function() { navigateToRoot(); } });

@@ -249,5 +249,54 @@ function toastText(window) {
             fs.existsSync(path.join(DIR, manifest.background.service_worker)));
     }
 
+    // ---------- 9. 主页空白右键：打开全部（后台标签）置顶，且只开根级书签 ----------
+    {
+        const window = boot();
+        await wait(400);
+        rightClick(window, window.document.body);
+        let menu = window.document.querySelector('.custom-context-menu');
+        const labels = Array.from(menu.querySelectorAll('button')).map((b) => b.textContent.trim());
+        check('主页右键首项是「打开全部（后台标签）」',
+            labels.length === 3 && /打开全部|Open all in background/.test(labels[0]), labels.join(' | '));
+
+        const before = window.__calls.tabs.length;
+        menu.querySelectorAll('button')[0].click();
+        await wait(150);
+        const opened = window.__calls.tabs.slice(before);
+        // 种子里根级书签 3 个（b1/b2/b3），文件夹 f1 不算；全部走后台（active:false）
+        check('点它按主页书签数在后台打开（不含文件夹项）',
+            opened.length === 3 && opened.every((t) => t.active === false),
+            opened.length + ' 个:' + opened.map((t) => t.url).join(','));
+
+        // 进文件夹后顺序不能变：仍是 添加 / 目录 / 打开全部 / 主页
+        const folder = cardOf(window, 'f1');
+        folder.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await wait(300);
+        rightClick(window, window.document.body);
+        menu = window.document.querySelector('.custom-context-menu');
+        const folderLabels = Array.from(menu.querySelectorAll('button')).map((b) => b.textContent.trim());
+        check('文件夹内右键仍是「添加」在前、「打开全部 / 主页」在后',
+            folderLabels.length === 4 && /^(添加|Add)$/.test(folderLabels[0]) && /主页|Home/.test(folderLabels[3]),
+            folderLabels.join(' | '));
+        window.close();
+    }
+
+    // ---------- 10. 空主页点「打开全部」给提示，不开标签 ----------
+    {
+        const window = boot({ seed: JSON.stringify([
+            { id: 'f1', name: '工作', type: 'folder' },
+            { id: 'b9', name: '在文件夹里', url: 'https://inner.example.com', type: 'bookmark', parentId: 'f1' }
+        ]) });
+        await wait(400);
+        rightClick(window, window.document.body);
+        const menu = window.document.querySelector('.custom-context-menu');
+        menu.querySelectorAll('button')[0].click();
+        await wait(120);
+        check('主页没有直接书签时只提示、不打开标签',
+            window.__calls.tabs.length === 0 && /主页上还没有|No bookmark on the home page/.test(toastText(window)),
+            'tabs=' + window.__calls.tabs.length + ' toast=' + toastText(window).slice(0, 40));
+        window.close();
+    }
+
     suite.exit();
 })();

@@ -22,7 +22,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/chshch1/Csc-Nav/build-crx.yml?label=Build&color=2EA44F&logo=githubactions&logoColor=white&style=flat" alt="Build" />
   </a>
   <a href="https://github.com/chshch1/Csc-Nav/tree/main/tests">
-    <img src="https://img.shields.io/badge/Tests-314%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
+    <img src="https://img.shields.io/badge/Tests-318%20passed-3DDC84?style=flat&logo=mocha&logoColor=white" alt="Tests" />
   </a>
 </p>
 
@@ -37,7 +37,7 @@
 - **原生 JS + CSS**，零框架、零构建、零运行时依赖；`manifest_version: 3`，用 `chrome_url_overrides.newtab` 直接接管新标签页。
 - **不依赖网络**：图标字体、默认背景图全部本地打包，离线打开一样完整；只有主动点备份时才连坚果云。
 - **本地存储双写**：`localStorage` 为主，`chrome.storage.local` 异步镜像一份，清缓存或换配置后可自动回填。镜像范围是 `bookList` / `nav_settings` / 背景设置 / `icon_map` / `manual_icon_map` 五项；**WebDAV 账号与应用密码、搜索历史、自动备份日期只在 `localStorage`，不进镜像**（凭据不外扩，代价是清缓存后需要重填一次）。
-- **可回归**：314 项断言（35 项静态检查 + 279 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
+- **可回归**：318 项断言（35 项静态检查 + 283 项 jsdom）+ 真 Chromium 冒烟 11 项，CI 在打包前必跑。
 
 > 本项目基于「灵动导航 2.3.0」（作者 chshch）重写而成，本仓库自 v0.1.0 起独立起版。
 
@@ -55,7 +55,8 @@
 - **右键菜单**：
   - 书签卡：打开 / 后台打开 / 复制链接 / 选择图标 / 修改 / 删除 / 移入文件夹（在文件夹内则为「移出到主页」）
   - 文件夹卡：打开 / 打开全部 / 选择图标 / 修改 / 删除
-- **文件夹「打开全部」**：把该层书签一次性开进后台标签页，只开一层、不递归、不含子文件夹。
+  - 空白处：主页是「打开全部 / 添加 / 目录」，进到文件夹里则是「添加 / 目录 / 打开全部 / 主页」
+- **「打开全部」**：把该层书签一次性开进后台标签页，只开一层、不递归、不含子文件夹；主页上的「打开全部」只算根级书签，子文件夹里的不展开。
 
 ### 卡片图标
 
@@ -230,7 +231,7 @@ while inotifywait -qr -e modify,create,delete,move --exclude '(dist|\.git)' .; d
 ```bash
 npm ci           # 严格按 package-lock.json 装依赖（只有 jsdom 与 eslint，不是运行时依赖）
 npm run lint     # ESLint：未定义变量、重复声明、不可达代码、写了没用的变量
-npm test         # 314 项断言，无需浏览器
+npm test         # 318 项断言，无需浏览器
 npm run verify   # lint + test 一起跑
 ```
 
