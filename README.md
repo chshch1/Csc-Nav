@@ -202,7 +202,7 @@ Csc-Nav/                      ← 加载扩展时选这一层（manifest.json �
 ### 本地加载（日常自用）
 
 ```bash
-# 1) 下载 Csc-Nav-x.y.z.zip 解压，或克隆仓库
+# 1) 下载 CscNav_vx.y.z_release.zip 解压，或克隆仓库
 git clone https://github.com/chshch1/Csc-Nav.git
 
 # 2) 打开 chrome://extensions/ → 开启「开发者模式」
@@ -215,7 +215,7 @@ git clone https://github.com/chshch1/Csc-Nav.git
 ### 打包 crx + zip
 
 ```bash
-./tools/pack_crx.sh          # → dist/Csc-Nav-<manifest 版本>.crx + 同名 .zip + extension-id.txt
+./tools/pack_crx.sh          # → dist/CscNav_v<manifest 版本>_release.crx + 同名 .zip + extension-id.txt
 ```
 
 - 只把运行必需文件拷进临时目录再交给 Chrome 的 `--pack-extension`，仓库产物与密钥不进包；

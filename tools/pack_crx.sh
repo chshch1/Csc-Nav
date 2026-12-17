@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键打包：生成 dist/Csc-Nav-<version>.crx 与同名 .zip
+# 一键打包：生成 dist/CscNav_v<version>_release.crx 与同名 .zip
 #
 #   ./tools/pack_crx.sh              # 用仓库根目录的 key.pem 签名
 #   CHROME_BIN=/path/to/chrome ./tools/pack_crx.sh
@@ -26,7 +26,7 @@ find_chrome() {
 CHROME="$(find_chrome)" || { echo "✗ 找不到 Chrome / Chromium，请设置 CHROME_BIN" >&2; exit 1; }
 
 VER="$(python3 -c "import json,sys;print(json.load(open('$ROOT/manifest.json'))['version'])")"
-NAME="Csc-Nav-$VER"
+NAME="CscNav_v${VER}_release"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

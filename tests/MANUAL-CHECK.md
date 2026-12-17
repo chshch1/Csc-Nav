@@ -7,7 +7,7 @@
 
 - [ ] `chrome://extensions/` 开「开发者模式」，**加载已解压**指向仓库根目录，无报错气泡
 - [ ] 记下扩展 ID：应与上一版一致（`bdlacgfldlahjkhfnjjgmeaokmaaabkl`），不一致说明 key 换了，老数据不会跟着走
-- [ ] 用 `Csc-Nav-<版本>.crx` 覆盖安装（企业策略 / Chrome for Testing），版本号变成新版、书签与图标仍在
+- [ ] 用 `CscNav_v<版本>_release.crx` 覆盖安装（企业策略 / Chrome for Testing），版本号变成新版、书签与图标仍在
 - [ ] 扩展详情里权限只有 `favicon`、`storage`、`unlimitedStorage` 与坚果云域名，没有新增权限弹窗
 
 ## 2. 新标签页
